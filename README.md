@@ -5,7 +5,7 @@ Menu flottant sur github.com pour chercher et ouvrir tous vos repos, perso et or
 ## Installation
 1. Dézippez le dossier.
 2. Allez sur `chrome://extensions` et activez le **Mode développeur**.
-3. Cliquez sur **Charger l'extension non empaquetée** et choisissez le dossier `github-finder`.
+3. Cliquez sur **Charger l'extension non empaquetée** et choisissez le dossier `github-overloads`.
 4. Rechargez vos onglets GitHub.
 
 ## Utilisation
