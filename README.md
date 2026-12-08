@@ -15,6 +15,8 @@ Menu flottant sur github.com pour chercher et ouvrir tous vos repos, perso et or
 - ☆ pour épingler un repo. Sans recherche, la liste affiche d'abord les épinglés, puis les récemment visités, puis les plus récemment mis à jour.
 - Au survol d'un repo : accès direct à PR / Issues / Actions.
 - La liste est en cache et se rafraîchit toutes les 15 min. Le bouton ↻ force la mise à jour.
+- Sur un repo lié à un ou plusieurs GitHub Projects, un second bouton (vert) apparaît à côté du bouton flottant : il ouvre le projet directement, ou une liste s'il y en a plusieurs.
+- ⚙ dans le panneau : réordonner (↑ ↓) et masquer les menus des repos (Code, Issues, Pull requests…). Réglage global, appliqué à tous les repos.
 
 Pour changer le raccourci : `chrome://extensions/shortcuts`.
 
@@ -22,5 +24,6 @@ Pour changer le raccourci : `chrome://extensions/shortcuts`.
 - Repos perso : `github.com/<vous>?tab=repositories` (HTML)
 - Organisations : `github.com/settings/organizations`
 - Repos d'orga : `github.com/orgs/<org>/repositories` (JSON)
+- Projets d'un repo : `github.com/<owner>/<repo>/projects` (JSON)
 
 Si GitHub modifie ces pages, l'extension peut cesser de lister des repos. Une ⚠ apparaît alors en bas du panneau, avec le détail au survol.

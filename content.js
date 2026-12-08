@@ -5,7 +5,8 @@
   window.__ghrfLoaded = true;
 
   // ---------------------------------------------------------------- config
-  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft' };
+  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav' };
+  const NAV = 'nav[aria-label="Repository"]';   // barre de menus d'un repo (Code, Issues, …)
   const TTL = 15 * 60 * 1000;   // fraîcheur du cache
   const MAX_RENDER = 150;
   const MAX_RECENT = 25;
@@ -225,6 +226,9 @@
   const ICON_SEARCH = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="m10.6 10.6 3.6 3.6" stroke-linecap="round"/></svg>';
   const ICON_REFRESH = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.5 1.8v2.7H9.8"/></svg>';
 
+  const ICON_GEAR = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3" stroke-linecap="round"/></svg>';
+  const ICON_PROJECT = '<svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25ZM6.5 6.5v8h7.75a.25.25 0 0 0 .25-.25V6.5Zm8-1.5V1.75a.25.25 0 0 0-.25-.25H6.5V5Zm-13 1.5v7.75c0 .138.112.25.25.25H5v-8ZM5 5V1.5H1.75a.25.25 0 0 0-.25.25V5Z"/></svg>';
+
   const CSS = `
     :host { all: initial; }
     * { box-sizing: border-box; }
@@ -250,6 +254,21 @@
     .fab:hover { transform: scale(1.07); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
     .fab.dragging { transition: none; cursor: grabbing; }
     .fab[hidden] { display: none; }
+    .pjbtn {
+      position: fixed; z-index: 2147483646; width: 36px; height: 36px; border-radius: 50%;
+      border: 1px solid rgba(255,255,255,.18); background: linear-gradient(135deg, #1f883d, #2f81f7); color: #fff;
+      display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.25); text-decoration: none;
+      transition: transform .12s ease;
+    }
+    .pjbtn:hover { transform: scale(1.08); }
+    .pjbtn[hidden], .pjmenu[hidden] { display: none; }
+    .pjbtn b { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--emph); color: var(--onemph); font-size: 10px; line-height: 16px; text-align: center; padding: 0 3px; }
+    .pjmenu {
+      position: fixed; z-index: 2147483646; min-width: 220px; max-width: 360px; padding: 4px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+    }
+    .pjmenu a { display: block; padding: 6px 10px; border-radius: 6px; color: var(--fg); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pjmenu a:hover { background: var(--hover); color: var(--accent); }
     .overlay { position: fixed; inset: 0; z-index: 2147483647; background: rgba(1,4,9,.35); display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 16px; }
     .overlay[hidden] { display: none; }
     .panel {
@@ -295,6 +314,20 @@
     .item:hover .meta, .item.sel .meta { visibility: hidden; }
     .quick a { color: var(--muted); text-decoration: none; font-size: 12px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); }
     .quick a:hover { color: var(--accent); border-color: var(--accent); }
+    .iconbtn.on { color: var(--accent); }
+    .panel.st .chips, .panel.st .list { display: none; }
+    .panel:not(.st) .settings { display: none; }
+    .settings { overflow-y: auto; flex: 1; padding: 8px 12px; }
+    .sthead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+    .sthead button { border: 1px solid var(--border); background: transparent; color: var(--muted); border-radius: 6px; padding: 2px 8px; font: inherit; cursor: pointer; }
+    .sthead button:hover { color: var(--fg); background: var(--hover); }
+    .strow { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 6px; }
+    .strow:hover { background: var(--hover); }
+    .strow label { flex: 1; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .strow.off label { color: var(--muted); text-decoration: line-through; }
+    .strow button { border: 0; background: transparent; color: var(--muted); width: 26px; height: 24px; border-radius: 6px; cursor: pointer; font: inherit; }
+    .strow button:hover:not(:disabled) { background: var(--border); color: var(--fg); }
+    .strow button:disabled { opacity: .25; cursor: default; }
     .empty { padding: 28px 16px; text-align: center; color: var(--muted); }
     .empty a { color: var(--accent); }
     .foot { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
@@ -312,14 +345,18 @@
     <style>${CSS}</style>
     <div class="wrap">
       <button class="fab" title="Mes repos (Alt+R)" aria-label="Mes repos" hidden>${ICON_FAB}</button>
+      <a class="pjbtn" hidden></a>
+      <div class="pjmenu" hidden></div>
       <div class="overlay" hidden>
         <div class="panel" role="dialog" aria-label="Mes repos">
           <div class="head">${ICON_SEARCH}
             <input type="text" placeholder="Rechercher un repo…" spellcheck="false" autocomplete="off" aria-label="Rechercher un repo">
             <button class="iconbtn refresh" title="Rafraîchir la liste">${ICON_REFRESH}</button>
+            <button class="iconbtn gear" title="Paramètres : menus des repos">${ICON_GEAR}</button>
           </div>
           <div class="chips"></div>
           <div class="list" role="listbox"></div>
+          <div class="settings"></div>
           <div class="foot"><span class="status"></span>
             <span class="hints"><kbd>↵</kbd> ouvrir · <kbd>Ctrl ↵</kbd> nouvel onglet · <kbd>Tab</kbd> filtre · <kbd>Échap</kbd></span>
           </div>
@@ -329,7 +366,8 @@
 
   const $ = (s) => root.querySelector(s);
   const fab = $('.fab'), overlay = $('.overlay'), panel = $('.panel'), input = $('input'),
-    listEl = $('.list'), chipsEl = $('.chips'), statusEl = $('.status'), refreshBtn = $('.refresh');
+    listEl = $('.list'), chipsEl = $('.chips'), statusEl = $('.status'), refreshBtn = $('.refresh'),
+    gearBtn = $('.gear'), settingsEl = $('.settings'), pjBtn = $('.pjbtn'), pjMenu = $('.pjmenu');
 
   const isOpen = () => !overlay.hidden;
 
@@ -420,16 +458,20 @@
     requestAnimationFrame(() => { input.focus(); });
     refresh(false);
   }
-  function close() { overlay.hidden = true; }
+  function close() { overlay.hidden = true; showSettings(false); }
   function toggle() { (isOpen() ? close : open)(); }
 
   // ---------------------------------------------------------------- events
-  input.addEventListener('input', () => { sel = 0; render(); listEl.scrollTop = 0; });
+  input.addEventListener('input', () => { showSettings(false); sel = 0; render(); listEl.scrollTop = 0; });
 
   // Empêche les raccourcis clavier de GitHub de réagir pendant la saisie.
   ['keydown', 'keyup', 'keypress'].forEach((t) => panel.addEventListener(t, (e) => e.stopPropagation()));
 
   panel.addEventListener('keydown', (e) => {
+    if (panel.classList.contains('st')) {
+      if (e.key === 'Escape') { e.preventDefault(); showSettings(false); }
+      return;
+    }
     if (e.key === 'ArrowDown') { e.preventDefault(); setSel(sel + 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSel(sel - 1); }
     else if (e.key === 'Escape') { e.preventDefault(); close(); }
@@ -491,6 +533,12 @@
     const y = Math.min(Math.max(p.bottom, 4), window.innerHeight - 48);
     fab.style.left = `${x}px`;
     fab.style.bottom = `${y}px`;
+    // Bouton projet juste à droite du bouton flottant (à gauche s'il n'y a pas la place).
+    const px = x + 52 + 36 > window.innerWidth ? x - 44 : x + 52;
+    pjBtn.style.left = `${px}px`;
+    pjBtn.style.bottom = `${y + 4}px`;
+    pjMenu.style.left = `${Math.min(px, window.innerWidth - 370)}px`;
+    pjMenu.style.bottom = `${y + 48}px`;
   }
   let fabPos = { left: 20, bottom: 20 };
   fab.addEventListener('pointerdown', (e) => {
@@ -517,6 +565,129 @@
   });
   window.addEventListener('resize', () => placeFab(fabPos));
 
+  // ---------------------------------------------------------------- menus du repo (ordre / masquage)
+  // Config : { items: [{ id, label }] dans l'ordre voulu, hidden: [id] }. Appliquée en CSS (order / display),
+  // donc résistante aux re-rendus React de GitHub. id = attribut data-tab-item du lien.
+  let navCfg = { items: [], hidden: [] };
+  const navStyle = document.createElement('style');
+  navStyle.id = 'ghrf-nav-style';
+  function applyNav() {
+    const li = (id) => `${NAV} li:has(> a[data-tab-item="${window.CSS.escape(id)}"])`;
+    const rules = [];
+    if (navCfg.items.length) {
+      rules.push(`${NAV} li:has(> a[data-tab-item]) { order: 999; }`);
+      navCfg.items.forEach((it, i) => rules.push(`${li(it.id)} { order: ${i}; }`));
+    }
+    navCfg.hidden.forEach((id) => rules.push(`${li(id)} { display: none !important; }`));
+    navStyle.textContent = rules.join('\n');
+  }
+  function saveNav() { sset(K.nav, navCfg); applyNav(); renderSettings(); }
+
+  // Menus connus = config enregistrée + ceux de la page courante (ordre natif de GitHub pour les nouveaux).
+  function navItems() {
+    const list = navCfg.items.map((it) => ({ ...it }));
+    const byId = new Map(list.map((it) => [it.id, it]));
+    document.querySelectorAll(`${NAV} a[data-tab-item]`).forEach((a) => {
+      const id = a.dataset.tabItem;
+      const label = (a.querySelector('[data-content]')?.dataset.content || a.textContent).trim();
+      if (byId.has(id)) byId.get(id).label = label;
+      else { const it = { id, label }; list.push(it); byId.set(id, it); }
+    });
+    return list;
+  }
+
+  function renderSettings() {
+    if (!panel.classList.contains('st')) return;
+    const items = navItems();
+    const hidden = new Set(navCfg.hidden);
+    settingsEl.innerHTML = `<div class="sthead"><span>Menus des repos : ordre et visibilité</span><button class="reset">Réinitialiser</button></div>` + (items.length
+      ? items.map((it, i) => `<div class="strow${hidden.has(it.id) ? ' off' : ''}">
+          <label><input type="checkbox" data-id="${esc(it.id)}"${hidden.has(it.id) ? '' : ' checked'}>${esc(it.label)}</label>
+          <button data-mv="-1" data-i="${i}" title="Monter"${i === 0 ? ' disabled' : ''}>↑</button>
+          <button data-mv="1" data-i="${i}" title="Descendre"${i === items.length - 1 ? ' disabled' : ''}>↓</button>
+        </div>`).join('')
+      : '<div class="empty">Ouvrez un repo pour voir ses menus ici.</div>');
+  }
+  function showSettings(on) {
+    panel.classList.toggle('st', on);
+    gearBtn.classList.toggle('on', on);
+    if (on) renderSettings(); else render();
+  }
+  gearBtn.addEventListener('click', () => showSettings(!panel.classList.contains('st')));
+  settingsEl.addEventListener('change', (e) => {
+    const id = e.target.dataset?.id;
+    if (!id) return;
+    navCfg.items = navItems();
+    navCfg.hidden = e.target.checked ? navCfg.hidden.filter((x) => x !== id) : [...new Set([...navCfg.hidden, id])];
+    saveNav();
+  });
+  settingsEl.addEventListener('click', (e) => {
+    if (e.target.closest('.reset')) { navCfg = { items: [], hidden: [] }; saveNav(); return; }
+    const b = e.target.closest('button[data-mv]');
+    if (!b) return;
+    const items = navItems();
+    const i = +b.dataset.i, j = i + +b.dataset.mv;
+    if (j < 0 || j >= items.length) return;
+    [items[i], items[j]] = [items[j], items[i]];
+    navCfg.items = items;
+    saveNav();
+  });
+
+  // ---------------------------------------------------------------- projets liés au repo courant
+  // /<owner>/<repo>/projects renvoie du JSON ({ projects: [...] }) avec Accept: application/json.
+  const PROJ_RE = /\/(?:orgs|users)\/[^/"?#\s]+\/projects\/\d+/;
+  const pjCache = new Map();   // href -> { ts, list }
+  let pjFor = null;
+  let projects = [];
+  function parseProjects(j) {
+    const seen = new Set();
+    return (Array.isArray(j?.projects) ? j.projects : []).map((p) => {
+      let path = (JSON.stringify(p).match(PROJ_RE) || [])[0];
+      if (!path && p?.number && j.ownerLogin) path = `/${j.ownerIsOrganization ? 'orgs' : 'users'}/${j.ownerLogin}/projects/${p.number}`;
+      if (!path || seen.has(path)) return null;
+      seen.add(path);
+      return { url: path, title: String(p.title || p.name || path.split('/').slice(-3).join(' #').replace('/projects', '')) };
+    }).filter(Boolean);
+  }
+  function updatePj() {
+    pjMenu.hidden = true;
+    pjBtn.hidden = !projects.length || !getLogin();
+    if (!projects.length) return;
+    const one = projects.length === 1;
+    pjBtn.href = one ? projects[0].url : '#';
+    pjBtn.title = one ? `Projet : ${projects[0].title}` : `${projects.length} projets liés à ce repo`;
+    pjBtn.setAttribute('aria-label', pjBtn.title);
+    pjBtn.innerHTML = ICON_PROJECT + (one ? '' : `<b>${projects.length}</b>`);
+    pjMenu.innerHTML = projects.map((p) => `<a href="${esc(p.url)}" title="${esc(p.title)}">${esc(p.title)}</a>`).join('');
+  }
+  async function checkProjects() {
+    const href = document.querySelector(`${NAV} a[data-tab-item="projects"]`)?.getAttribute('href') || '';
+    if (href === pjFor) return;
+    pjFor = href;
+    projects = [];
+    if (href && getLogin()) {
+      const c = pjCache.get(href);
+      if (c && Date.now() - c.ts < TTL) projects = c.list;
+      else {
+        try {
+          const list = parseProjects(await getJSON(href));
+          pjCache.set(href, { ts: Date.now(), list });
+          if (pjFor !== href) return;
+          projects = list;
+        } catch { /* pas d'accès / format changé : pas de bouton */ }
+      }
+    }
+    updatePj();
+  }
+  pjBtn.addEventListener('click', (e) => {
+    if (projects.length === 1) return;   // lien direct
+    e.preventDefault();
+    pjMenu.hidden = !pjMenu.hidden;
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (!pjMenu.hidden && !e.composedPath().some((n) => n === pjMenu || n === pjBtn)) pjMenu.hidden = true;
+  });
+
   try {
     chrome.runtime.onMessage.addListener((m) => { if (m?.type === 'ghrf-toggle') toggle(); });
   } catch { /* contexte invalidé */ }
@@ -524,9 +695,10 @@
   // GitHub (Turbo) remplace le <body> lors des navigations : on accroche l'hôte à <html> et on le ré-attache si besoin.
   function mount() {
     if (!host.isConnected) document.documentElement.appendChild(host);
+    if (!navStyle.isConnected) document.documentElement.appendChild(navStyle);
     fab.hidden = !getLogin();
   }
-  new MutationObserver(() => { if (!host.isConnected) mount(); }).observe(document.documentElement, { childList: true });
+  new MutationObserver(() => { if (!host.isConnected || !navStyle.isConnected) mount(); }).observe(document.documentElement, { childList: true });
 
   // Historique "récents" : on note les repos visités (navigation classique ou Turbo).
   let lastPath = '';
@@ -539,11 +711,13 @@
     const key = `${parts[0]}/${parts[1]}`.toLowerCase();
     if (state.repos.some((r) => r.key === key)) bumpRecent(key);
   }
-  setInterval(trackVisit, 1000);
+  setInterval(() => { trackVisit(); checkProjects(); }, 1000);
 
   // ---------------------------------------------------------------- init
   (async () => {
-    const [cache, p, rc, f, fp] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab)]);
+    const [cache, p, rc, f, fp, nv] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav)]);
+    if (nv && Array.isArray(nv.items) && Array.isArray(nv.hidden)) navCfg = nv;
+    applyNav();
     pins = Array.isArray(p) ? p : [];
     recent = Array.isArray(rc) ? rc : [];
     filter = typeof f === 'string' ? f : 'all';
@@ -553,6 +727,7 @@
     if (cache && cache.login === login) Object.assign(state, { login, repos: cache.repos || [], owners: cache.owners || [], ts: cache.ts || 0, errors: cache.errors || [] });
     mount();
     trackVisit();
+    checkProjects();
     if (login) (window.requestIdleCallback || setTimeout)(() => refresh(false), { timeout: 4000 });
   })();
 })();
