@@ -5,7 +5,7 @@
   window.__ghrfLoaded = true;
 
   // ---------------------------------------------------------------- config
-  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav' };
+  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav', token: 'ghrf:token', debug: 'ghrf:debug' };
   const NAV = 'nav[aria-label="Repository"]';   // barre de menus d'un repo (Code, Issues, …)
   const TTL = 15 * 60 * 1000;   // fraîcheur du cache
   const MAX_RENDER = 150;
@@ -328,6 +328,10 @@
     .strow button { border: 0; background: transparent; color: var(--muted); width: 26px; height: 24px; border-radius: 6px; cursor: pointer; font: inherit; }
     .strow button:hover:not(:disabled) { background: var(--border); color: var(--fg); }
     .strow button:disabled { opacity: .25; cursor: default; }
+    .stsec { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .settings .token { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; }
+    .pjstatus { color: var(--muted); font-size: 12px; margin: 6px 0; overflow-wrap: anywhere; }
+    .dbg { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
     .empty { padding: 28px 16px; text-align: center; color: var(--muted); }
     .empty a { color: var(--accent); }
     .foot { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
@@ -606,7 +610,11 @@
           <button data-mv="-1" data-i="${i}" title="Monter"${i === 0 ? ' disabled' : ''}>↑</button>
           <button data-mv="1" data-i="${i}" title="Descendre"${i === items.length - 1 ? ' disabled' : ''}>↓</button>
         </div>`).join('')
-      : '<div class="empty">Ouvrez un repo pour voir ses menus ici.</div>');
+      : '<div class="empty">Ouvrez un repo pour voir ses menus ici.</div>')
+      + `<div class="sthead stsec"><span>Bouton projet</span></div>
+        <input class="token" type="password" autocomplete="off" spellcheck="false" placeholder="Token GitHub (optionnel) : scope read:project, autorisé SSO si besoin" value="${esc(token)}">
+        <div class="pjstatus">${esc(pjStatus)}</div>
+        <label class="dbg"><input type="checkbox"${debug ? ' checked' : ''}> Logs de debug [ghrf] dans la console</label>`;
   }
   function showSettings(on) {
     panel.classList.toggle('st', on);
@@ -615,6 +623,14 @@
   }
   gearBtn.addEventListener('click', () => showSettings(!panel.classList.contains('st')));
   settingsEl.addEventListener('change', (e) => {
+    if (e.target.classList.contains('token')) {
+      token = e.target.value.trim();
+      sset(K.token, token);
+      pjCache.clear();
+      checkProjects(true);
+      return;
+    }
+    if (e.target.closest('.dbg')) { debug = e.target.checked; sset(K.debug, debug); if (debug) checkProjects(true); return; }
     const id = e.target.dataset?.id;
     if (!id) return;
     navCfg.items = navItems();
@@ -634,29 +650,75 @@
   });
 
   // ---------------------------------------------------------------- projets liés au repo courant
-  // /<owner>/<repo>/projects renvoie du JSON ({ projects: [...] }) avec Accept: application/json.
+  // Source 1 (si un token est enregistré) : API GraphQL, repository.projectsV2.
+  // Source 2 (sans token, ou si GraphQL échoue) : /<owner>/<repo>/projects en JSON avec la session,
+  // c'est la requête que fait la page « Projects » du repo.
   const PROJ_RE = /\/(?:orgs|users)\/[^/"?#\s]+\/projects\/\d+/;
-  const pjCache = new Map();   // href -> { ts, list }
+  const PJ_TTL = 2 * 60 * 1000;
+  const RESERVED = new Set(['orgs', 'users', 'settings', 'notifications', 'marketplace', 'explore', 'topics', 'search', 'sponsors',
+    'login', 'logout', 'signup', 'new', 'organizations', 'codespaces', 'features', 'enterprise', 'pulls', 'issues', 'apps', 'about',
+    'collections', 'trending', 'dashboard', 'stars', 'watching', 'account', 'copilot', 'security', 'pricing', 'site', 'team', 'contact', 'sessions']);
+  const pjCache = new Map();   // owner/repo (minuscules) -> { ts, list, src }
   let pjFor = null;
   let projects = [];
-  function parseProjects(j) {
+  let pjStatus = 'Pas encore de repo ouvert.';
+  let token = '';
+  let debug = false;
+  const log = (...a) => { if (debug) console.log('[ghrf]', ...a); };
+
+  function currentRepo() {
+    const [o, r] = location.pathname.split('/').filter(Boolean);
+    if (!o || !r || RESERVED.has(o.toLowerCase())) return '';
+    const nwo = document.querySelector('meta[name="octolytics-dimension-repository_nwo"]')?.content || '';
+    if (nwo.toLowerCase() !== `${o}/${r}`.toLowerCase() && !document.querySelector(NAV)) return '';
+    return `${o}/${r}`;
+  }
+  const isClosed = (p) => p?.closed === true || /closed/i.test(String(p?.state || '')) || !!p?.closedAt;
+
+  async function viaGraphQL(nwo) {
+    const [o, n] = nwo.split('/');
+    const r = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: { Authorization: `bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: 'query($o:String!,$n:String!){repository(owner:$o,name:$n){projectsV2(first:20){nodes{title url number closed}}}}',
+        variables: { o, n },
+      }),
+    });
+    log('GraphQL', nwo, 'HTTP', r.status);
+    if (!r.ok) throw new Error(r.status === 401 ? 'token invalide ou expiré (401)' : `HTTP ${r.status}`);
+    const j = await r.json();
+    if (j.errors?.length) throw new Error(j.errors.map((e) => e.message).join(' ; '));
+    if (!j.data?.repository) throw new Error('repo introuvable avec ce token');
+    return j.data.repository.projectsV2.nodes.filter((p) => p && !p.closed)
+      .map((p) => ({ url: new URL(p.url).pathname, title: p.title }));
+  }
+
+  async function viaSession(nwo) {
+    const r = await fetch(`/${nwo}/projects`, { credentials: 'include', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+    log('Session', `/${nwo}/projects`, 'HTTP', r.status);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    log('Session : réponse', j);
     const seen = new Set();
     const list = (Array.isArray(j?.projects) ? j.projects : []).map((p) => {
+      if (isClosed(p)) return null;
       let path = (JSON.stringify(p).match(PROJ_RE) || [])[0];
       if (!path && p?.number && j.ownerLogin) path = `/${j.ownerIsOrganization ? 'orgs' : 'users'}/${j.ownerLogin}/projects/${p.number}`;
       if (!path || seen.has(path)) return null;
       seen.add(path);
-      return { url: path, title: String(p.title || p.name || path.split('/').slice(-3).join(' #').replace('/projects', '')) };
+      return { url: path, title: String(p.title || p.name || `Projet #${path.split('/').pop()}`) };
     }).filter(Boolean);
-    if (list.length) return list;
+    if (list.length || Array.isArray(j?.projects)) return list;
     // Format inattendu : on prend tous les liens de projet présents dans la réponse.
     return [...new Set(JSON.stringify(j ?? '').match(new RegExp(PROJ_RE.source, 'g')) || [])]
       .map((url) => ({ url, title: `Projet #${url.split('/').pop()}` }));
   }
+
   function updatePj() {
     pjMenu.hidden = true;
     pjBtn.hidden = !projects.length || !getLogin();
-    if (!projects.length) return;
+    if (pjBtn.hidden) { pjBtn.removeAttribute('href'); return; }
     const one = projects.length === 1;
     pjBtn.href = one ? projects[0].url : '#';
     pjBtn.title = one ? `Projet : ${projects[0].title}` : `${projects.length} projets liés à ce repo`;
@@ -664,25 +726,49 @@
     pjBtn.innerHTML = ICON_PROJECT + (one ? '' : `<b>${projects.length}</b>`);
     pjMenu.innerHTML = projects.map((p) => `<a href="${esc(p.url)}" title="${esc(p.title)}">${esc(p.title)}</a>`).join('');
   }
-  async function checkProjects() {
-    const href = document.querySelector(`${NAV} a[data-tab-item="projects"]`)?.getAttribute('href') || '';
-    if (href === pjFor) return;
-    pjFor = href;
+  function setPjStatus(msg) {
+    pjStatus = msg;
+    log(msg);
+    const el = settingsEl.querySelector('.pjstatus');
+    if (el) el.textContent = msg;
+  }
+
+  async function checkProjects(force) {
+    const nwo = currentRepo();
+    const key = nwo.toLowerCase();
+    if (!force && key === pjFor) return;
+    pjFor = key;
     projects = [];
-    if (href && getLogin()) {
-      const c = pjCache.get(href);
-      if (c && Date.now() - c.ts < TTL) projects = c.list;
-      else {
-        try {
-          const list = parseProjects(await getJSON(href));
-          pjCache.set(href, { ts: Date.now(), list });
-          if (pjFor !== href) return;
-          projects = list;
-        } catch { /* pas d'accès / format changé : pas de bouton */ }
+    updatePj();
+    if (!nwo) return setPjStatus('Bouton caché : la page courante n’est pas un repo.');
+    if (!getLogin()) return setPjStatus('Bouton caché : non connecté à GitHub.');
+    const c = pjCache.get(key);
+    if (c && Date.now() - c.ts < PJ_TTL) {
+      projects = c.list;
+      updatePj();
+      return setPjStatus(`${nwo} : ${c.list.length} projet(s) ouvert(s) (${c.src}, en cache).`);
+    }
+    const errs = [];
+    const sources = token ? [['GraphQL', viaGraphQL], ['session', viaSession]] : [['session', viaSession]];
+    if (!token) errs.push('pas de token (GraphQL non utilisé)');
+    for (const [src, fn] of sources) {
+      try {
+        const list = await fn(nwo);
+        if (pjFor !== key) return;
+        pjCache.set(key, { ts: Date.now(), list, src });
+        projects = list;
+        updatePj();
+        return setPjStatus(`${nwo} : ${list.length} projet(s) ouvert(s) via ${src}.${list.length ? '' : ' Bouton caché.'}${errs.length ? ` (${errs.join(' ; ')})` : ''}`);
+      } catch (e) {
+        errs.push(`${src} : ${e.message}`);
       }
     }
-    updatePj();
+    if (pjFor === key) setPjStatus(`${nwo} : bouton caché, échec de la détection (${errs.join(' ; ')}).`);
   }
+  // Navigations SPA de GitHub (Turbo / React) + secours par intervalle plus bas.
+  ['turbo:load', 'soft-nav:end', 'soft-nav:react-done'].forEach((t) => document.addEventListener(t, () => checkProjects(false)));
+  window.addEventListener('popstate', () => setTimeout(() => checkProjects(false), 300));
+
   pjBtn.addEventListener('click', (e) => {
     if (projects.length === 1) return;   // lien direct
     e.preventDefault();
@@ -719,9 +805,11 @@
 
   // ---------------------------------------------------------------- init
   (async () => {
-    const [cache, p, rc, f, fp, nv] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav)]);
+    const [cache, p, rc, f, fp, nv, tk, dbg] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav), sget(K.token), sget(K.debug)]);
     if (nv && Array.isArray(nv.items) && Array.isArray(nv.hidden)) navCfg = nv;
     applyNav();
+    token = typeof tk === 'string' ? tk : '';
+    debug = dbg === true;
     pins = Array.isArray(p) ? p : [];
     recent = Array.isArray(rc) ? rc : [];
     filter = typeof f === 'string' ? f : 'all';
@@ -731,7 +819,7 @@
     if (cache && cache.login === login) Object.assign(state, { login, repos: cache.repos || [], owners: cache.owners || [], ts: cache.ts || 0, errors: cache.errors || [] });
     mount();
     trackVisit();
-    checkProjects();
+    checkProjects(true);   // l'intervalle a pu passer avant le chargement du token
     if (login) (window.requestIdleCallback || setTimeout)(() => refresh(false), { timeout: 4000 });
   })();
 })();

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GitHub – Mes repos",
   "short_name": "Mes repos",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "homepage_url": "https://github.com/belotte55/chrome-extension-github-overloads",
   "description": "Menu flottant sur github.com pour voir, chercher et ouvrir rapidement tous vos repos (perso + organisations), sans token.",
   "permissions": ["storage", "alarms"],
