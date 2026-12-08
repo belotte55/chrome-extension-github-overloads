@@ -1,0 +1,26 @@
+# GitHub – Mes repos
+
+Menu flottant sur github.com pour chercher et ouvrir tous vos repos, perso et organisations, privés compris. Pas besoin de token : l'extension utilise votre session GitHub.
+
+## Installation
+1. Dézippez le dossier.
+2. Allez sur `chrome://extensions` et activez le **Mode développeur**.
+3. Cliquez sur **Charger l'extension non empaquetée** et choisissez le dossier `gh-repo-finder`.
+4. Rechargez vos onglets GitHub.
+
+## Utilisation
+- Bouton rond en bas à gauche (déplaçable par glisser), **Alt+R**, ou clic sur l'icône de l'extension.
+- Recherche floue : « mpg ev » trouve `gcf-mpg-events`.
+- `↑` `↓` pour naviguer, `Entrée` pour ouvrir, `Ctrl/⌘+Entrée` pour un nouvel onglet, `Tab` pour changer de filtre, `Échap` pour fermer.
+- ☆ pour épingler un repo. Sans recherche, la liste affiche d'abord les épinglés, puis les récemment visités, puis les plus récemment mis à jour.
+- Au survol d'un repo : accès direct à PR / Issues / Actions.
+- La liste est en cache et se rafraîchit toutes les 15 min. Le bouton ↻ force la mise à jour.
+
+Pour changer le raccourci : `chrome://extensions/shortcuts`.
+
+## Sources des données
+- Repos perso : `github.com/<vous>?tab=repositories` (HTML)
+- Organisations : `github.com/settings/organizations`
+- Repos d'orga : `github.com/orgs/<org>/repositories` (JSON)
+
+Si GitHub modifie ces pages, l'extension peut cesser de lister des repos. Une ⚠ apparaît alors en bas du panneau, avec le détail au survol.

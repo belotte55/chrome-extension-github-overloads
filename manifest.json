@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "GitHub – Mes repos",
+  "short_name": "Mes repos",
+  "version": "1.1.0",
+  "description": "Menu flottant sur github.com pour voir, chercher et ouvrir rapidement tous vos repos (perso + organisations), sans token.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://github.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Mes repos (Alt+R)",
+    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" }
+  },
+  "commands": {
+    "toggle-panel": {
+      "suggested_key": { "default": "Alt+R", "mac": "Alt+R" },
+      "description": "Ouvrir / fermer le menu des repos"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+}
