@@ -5,7 +5,7 @@
   window.__ghrfLoaded = true;
 
   // ---------------------------------------------------------------- config
-  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav', token: 'ghrf:token', debug: 'ghrf:debug' };
+  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav', debug: 'ghrf:debug' };
   const NAV = 'nav[aria-label="Repository"]';   // barre de menus d'un repo (Code, Issues, …)
   const TTL = 15 * 60 * 1000;   // fraîcheur du cache
   const MAX_RENDER = 150;
@@ -329,7 +329,6 @@
     .strow button:hover:not(:disabled) { background: var(--border); color: var(--fg); }
     .strow button:disabled { opacity: .25; cursor: default; }
     .stsec { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
-    .settings .token { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; }
     .pjstatus { color: var(--muted); font-size: 12px; margin: 6px 0; overflow-wrap: anywhere; }
     .dbg { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
     .empty { padding: 28px 16px; text-align: center; color: var(--muted); }
@@ -612,7 +611,6 @@
         </div>`).join('')
       : '<div class="empty">Ouvrez un repo pour voir ses menus ici.</div>')
       + `<div class="sthead stsec"><span>Bouton projet</span></div>
-        <input class="token" type="password" autocomplete="off" spellcheck="false" placeholder="Token GitHub (optionnel) : scope read:project, autorisé SSO si besoin" value="${esc(token)}">
         <div class="pjstatus">${esc(pjStatus)}</div>
         <label class="dbg"><input type="checkbox"${debug ? ' checked' : ''}> Logs de debug [ghrf] dans la console</label>`;
   }
@@ -623,13 +621,6 @@
   }
   gearBtn.addEventListener('click', () => showSettings(!panel.classList.contains('st')));
   settingsEl.addEventListener('change', (e) => {
-    if (e.target.classList.contains('token')) {
-      token = e.target.value.trim();
-      sset(K.token, token);
-      pjCache.clear();
-      checkProjects(true);
-      return;
-    }
     if (e.target.closest('.dbg')) { debug = e.target.checked; sset(K.debug, debug); if (debug) checkProjects(true); return; }
     const id = e.target.dataset?.id;
     if (!id) return;
@@ -650,9 +641,8 @@
   });
 
   // ---------------------------------------------------------------- projets liés au repo courant
-  // Source 1 (si un token est enregistré) : API GraphQL, repository.projectsV2.
-  // Source 2 (sans token, ou si GraphQL échoue) : /<owner>/<repo>/projects en JSON avec la session,
-  // c'est la requête que fait la page « Projects » du repo.
+  // Source 1 : /<owner>/<repo>/projects en JSON avec la session (projets liés au repo, onglet « Projects »).
+  // Source 2 (si aucun lié) : projets ouverts du propriétaire qui contiennent des issues/PR de ce repo.
   const PROJ_RE = /\/(?:orgs|users)\/[^/"?#\s]+\/projects\/\d+/;
   const PJ_TTL = 2 * 60 * 1000;
   const RESERVED = new Set(['orgs', 'users', 'settings', 'notifications', 'marketplace', 'explore', 'topics', 'search', 'sponsors',
@@ -662,7 +652,6 @@
   let pjFor = null;
   let projects = [];
   let pjStatus = 'Pas encore de repo ouvert.';
-  let token = '';
   let debug = false;
   const log = (...a) => { if (debug) console.log('[ghrf]', ...a); };
 
@@ -674,25 +663,6 @@
     return `${o}/${r}`;
   }
   const isClosed = (p) => p?.closed === true || /closed/i.test(String(p?.state || '')) || !!p?.closedAt;
-
-  async function viaGraphQL(nwo) {
-    const [o, n] = nwo.split('/');
-    const r = await fetch('https://api.github.com/graphql', {
-      method: 'POST',
-      headers: { Authorization: `bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: 'query($o:String!,$n:String!){repository(owner:$o,name:$n){projectsV2(first:20){nodes{title url number closed}}}}',
-        variables: { o, n },
-      }),
-    });
-    log('GraphQL', nwo, 'HTTP', r.status);
-    if (!r.ok) throw new Error(r.status === 401 ? 'token invalide ou expiré (401)' : `HTTP ${r.status}`);
-    const j = await r.json();
-    if (j.errors?.length) throw new Error(j.errors.map((e) => e.message).join(' ; '));
-    if (!j.data?.repository) throw new Error('repo introuvable avec ce token');
-    return j.data.repository.projectsV2.nodes.filter((p) => p && !p.closed)
-      .map((p) => ({ url: new URL(p.url).pathname, title: p.title }));
-  }
 
   async function viaSession(nwo) {
     const r = await fetch(`/${nwo}/projects`, { credentials: 'include', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
@@ -709,10 +679,37 @@
       seen.add(path);
       return { url: path, title: String(p.title || p.name || `Projet #${path.split('/').pop()}`) };
     }).filter(Boolean);
-    if (list.length || Array.isArray(j?.projects)) return list;
+    if (list.length) return list;
+    if (Array.isArray(j?.projects) && j.ownerLogin) return viaOwner(nwo, `/${j.ownerIsOrganization ? 'orgs' : 'users'}/${j.ownerLogin}/projects`);
     // Format inattendu : on prend tous les liens de projet présents dans la réponse.
     return [...new Set(JSON.stringify(j ?? '').match(new RegExp(PROJ_RE.source, 'g')) || [])]
       .map((url) => ({ url, title: `Projet #${url.split('/').pop()}` }));
+  }
+
+  // shortcut: seuls les 20 premiers projets du propriétaire et la 1re page d'items de chacun sont lus ; paginer si besoin.
+  const ownerCache = new Map();   // /orgs/<o>/projects -> { ts, list: [{ url, title, text }] }
+  const island = (html, id) => (html.match(new RegExp(`<script type="application/json" id="${id}">([\\s\\S]*?)</script>`)) || [])[1] || '';
+  async function ownerProjects(base) {
+    const c = ownerCache.get(base);
+    if (c && Date.now() - c.ts < TTL) return c.list;
+    const r = await fetch(base, { credentials: 'include' });
+    log('Propriétaire', base, 'HTTP', r.status);
+    if (!r.ok) throw new Error(`${base} : HTTP ${r.status}`);
+    const urls = [...new Set((await r.text()).match(new RegExp(`${base}/\\d+(?=["?#/])`, 'g')) || [])].slice(0, 20);
+    const list = (await Promise.all(urls.map(async (url) => {
+      try {
+        const html = await (await fetch(url, { credentials: 'include' })).text();
+        const meta = JSON.parse(island(html, 'memex-data') || '{}');
+        if (isClosed(meta)) return null;
+        return { url, title: String(meta.title || `Projet #${url.split('/').pop()}`), text: island(html, 'memex-paginated-items-data').toLowerCase() };
+      } catch { return null; }
+    }))).filter(Boolean);
+    ownerCache.set(base, { ts: Date.now(), list });
+    return list;
+  }
+  async function viaOwner(nwo, base) {
+    const needle = `"namewithowner":"${nwo.toLowerCase()}"`;
+    return (await ownerProjects(base)).filter((p) => p.text.includes(needle)).map(({ url, title }) => ({ url, title }));
   }
 
   function updatePj() {
@@ -749,8 +746,7 @@
       return setPjStatus(`${nwo} : ${c.list.length} projet(s) ouvert(s) (${c.src}, en cache).`);
     }
     const errs = [];
-    const sources = token ? [['GraphQL', viaGraphQL], ['session', viaSession]] : [['session', viaSession]];
-    if (!token) errs.push('pas de token (GraphQL non utilisé)');
+    const sources = [['session', viaSession]];
     for (const [src, fn] of sources) {
       try {
         const list = await fn(nwo);
@@ -805,10 +801,9 @@
 
   // ---------------------------------------------------------------- init
   (async () => {
-    const [cache, p, rc, f, fp, nv, tk, dbg] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav), sget(K.token), sget(K.debug)]);
+    const [cache, p, rc, f, fp, nv, dbg] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav), sget(K.debug)]);
     if (nv && Array.isArray(nv.items) && Array.isArray(nv.hidden)) navCfg = nv;
     applyNav();
-    token = typeof tk === 'string' ? tk : '';
     debug = dbg === true;
     pins = Array.isArray(p) ? p : [];
     recent = Array.isArray(rc) ? rc : [];
@@ -819,7 +814,7 @@
     if (cache && cache.login === login) Object.assign(state, { login, repos: cache.repos || [], owners: cache.owners || [], ts: cache.ts || 0, errors: cache.errors || [] });
     mount();
     trackVisit();
-    checkProjects(true);   // l'intervalle a pu passer avant le chargement du token
+    checkProjects(true);   // l'intervalle a pu passer avant le chargement des réglages
     if (login) (window.requestIdleCallback || setTimeout)(() => refresh(false), { timeout: 4000 });
   })();
 })();
