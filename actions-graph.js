@@ -27,7 +27,8 @@
     .WorkflowJob[data-ghrf-env=dev] { background-image: linear-gradient(90deg, rgba(56,139,253,.16), transparent 70%) !important; }
     .ghrf-label { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
     .ghrf-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ghrf-sub { font-size: 11px; font-weight: 400; color: var(--fgColor-muted, #8b949e); }
+    .ghrf-sub { font-size: 13px; font-weight: 600; opacity: .9; color: var(--fgColor-default, #e6edf3);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .WorkflowJob[data-ghrf-skipped] { opacity: .45; }
     .WorkflowJob[data-ghrf-failed] { outline: 2px solid var(--fgColor-danger, #f85149); animation: ghrf-pulse 1.6s ease-in-out infinite; }
     @keyframes ghrf-pulse { 50% { outline-color: transparent; } }
