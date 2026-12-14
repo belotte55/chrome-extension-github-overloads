@@ -12,6 +12,9 @@
   const OPEN_FORM = 'button[data-telemetry-action^="actions.workflow_dispatch.open"]';
   const HASH = '#ghrf-run';
   const KEY = 'ghrf:workflows';   // { "o/r": { ts, paths: [tous les workflows], list: [{ path, name } lançables] } }
+  const KEY_BRANCHES = 'ghrf:runBranches';   // { "o/r": [dernières branches lancées] }
+  const MAX_RECENT_BRANCHES = 5;
+  const MAX_OPTIONS = 50;
   const TTL = 24 * 60 * 60 * 1000;   // un workflow qui gagne/perd workflow_dispatch sans changer de nom
   // Sans ces en-têtes, GitHub refuse le POST (CSRF) : ce sont ceux de ses propres appels fetch.
   const VERIFIED = { 'GitHub-Verified-Fetch': 'true', 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' };
@@ -35,16 +38,26 @@
     #ghrf-run-pop .ghrf-d { font-size: 12px; color: var(--fgColor-muted, #9198a1); margin-top: 2px; }
     #ghrf-run-pop select, #ghrf-run-pop input:not([type=checkbox]) { width: 100%; }
     #ghrf-run-pop .ghrf-a { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+    #ghrf-run-pop .ghrf-combo { position: relative; }
+    #ghrf-run-pop .ghrf-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 1; max-height: 260px; overflow-y: auto;
+      padding: 4px; border-radius: 8px; background: var(--overlay-bgColor, #151b23); border: 1px solid var(--borderColor-default, #3d444d);
+      box-shadow: var(--shadow-floating-large, 0 8px 24px rgba(0,0,0,.5)); }
+    #ghrf-run-pop .ghrf-opt { display: flex; align-items: center; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+    #ghrf-run-pop .ghrf-opt > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    #ghrf-run-pop .ghrf-opt.sel { background: var(--bgColor-neutral-muted, rgba(101,108,118,.2)); }
+    #ghrf-run-pop .ghrf-opt mark { background: transparent; color: var(--fgColor-accent, #4493f8); font-weight: 700; }
+    #ghrf-run-pop .ghrf-opt i { font-style: normal; font-size: 11px; color: var(--fgColor-muted, #9198a1); margin-left: auto; padding-left: 8px; }
+    #ghrf-run-pop .ghrf-empty { padding: 6px 8px; color: var(--fgColor-muted, #9198a1); }
     #ghrf-run-pop .ghrf-msg { margin-top: 10px; font-weight: 600; }
     #ghrf-run-pop .ghrf-msg.ok { color: var(--fgColor-success, #3fb950); }
     #ghrf-run-pop .ghrf-msg.err { color: var(--fgColor-danger, #f85149); }
   `;
 
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-  const sget = () => new Promise((res) => {
-    try { chrome.storage.local.get(KEY, (v) => res(chrome.runtime.lastError ? {} : v[KEY] || {})); } catch { res({}); }
+  const sget = (k = KEY) => new Promise((res) => {
+    try { chrome.storage.local.get(k, (v) => res(chrome.runtime.lastError ? {} : v[k] || {})); } catch { res({}); }
   });
-  const sset = (v) => { try { chrome.storage.local.set({ [KEY]: v }); } catch { /* contexte invalidé (extension rechargée) */ } };
+  const sset = (v, k = KEY) => { try { chrome.storage.local.set({ [k]: v }); } catch { /* contexte invalidé (extension rechargée) */ } };
   const getJSON = (url) => fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
     .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
 
@@ -118,6 +131,73 @@
     return box;
   }
 
+  // Sélecteur de branche façon menu des repos : recherche floue (« dev ma » → feature/dev-match), lettres trouvées
+  // en surbrillance, ↑ ↓ Entrée Échap. Sans recherche : branche par défaut, puis dernières lancées, puis les autres.
+  function branchPicker(branches, initial, tags, onPick) {
+    let chosen = initial, results = [], sel = 0;
+    const input = el('input', { id: 'ghrf-in-branch', className: 'form-control', value: initial, autocomplete: 'off', spellcheck: false });
+    input.setAttribute('role', 'combobox');
+    const list = el('div', { className: 'ghrf-list', hidden: true });
+    list.setAttribute('role', 'listbox');
+
+    const search = (q) => {
+      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!terms.length) return branches.map((b) => ({ b, hl: new Set() }));
+      const fuzzy = globalThis.ghrfFuzzy || ((t, s) => (s.includes(t) ? { score: 1, pos: [] } : null));
+      return branches.map((b) => {
+        let score = 0;
+        const hl = new Set();
+        for (const t of terms) {
+          const m = fuzzy(t, b.toLowerCase());
+          if (!m) return null;
+          score += m.score;
+          m.pos.forEach((p) => hl.add(p));
+        }
+        return { b, hl, score };
+      }).filter(Boolean).sort((x, y) => y.score - x.score);
+    };
+    const render = () => {
+      results = search(input.value === chosen ? '' : input.value).slice(0, MAX_OPTIONS);
+      sel = Math.min(sel, Math.max(results.length - 1, 0));
+      list.replaceChildren(...(results.length ? results.map(({ b, hl }, i) => {
+        const opt = el('div', { className: `ghrf-opt${i === sel ? ' sel' : ''}` });
+        opt.setAttribute('role', 'option');
+        const label = el('span');
+        [...b].forEach((c, k) => label.append(hl.has(k) ? el('mark', { textContent: c }) : c));
+        opt.append(label);
+        if (tags[b]) opt.append(el('i', { textContent: tags[b] }));
+        opt.addEventListener('mousedown', (e) => { e.preventDefault(); pick(b); });
+        return opt;
+      }) : [el('div', { className: 'ghrf-empty', textContent: 'Aucune branche trouvée.' })]));
+    };
+    const show = () => { list.hidden = false; render(); };
+    const hide = () => { list.hidden = true; if (input.value !== chosen) input.value = chosen; };
+    const pick = (b) => {
+      const changed = b !== chosen;
+      chosen = b; input.value = b; list.hidden = true;
+      if (changed) onPick(b);
+    };
+    const setSel = (i) => {
+      if (!results.length) return;
+      sel = (i + results.length) % results.length;
+      [...list.children].forEach((o, k) => o.classList.toggle('sel', k === sel));
+      list.children[sel]?.scrollIntoView({ block: 'nearest' });
+    };
+
+    input.addEventListener('focus', () => { input.select(); show(); });
+    input.addEventListener('input', () => { sel = 0; show(); list.scrollTop = 0; });
+    input.addEventListener('blur', hide);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (list.hidden) show(); else setSel(sel + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (list.hidden) show(); else setSel(sel - 1); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();   // jamais de lancement depuis le champ branche
+        if (!list.hidden && results[sel]) pick(results[sel].b);
+      } else if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); hide(); }
+    });
+    return { el: el('div', { className: 'ghrf-combo' }, input, list), input, get value() { return chosen; } };
+  }
+
   async function togglePop(repo, path, name, btn) {
     const was = btn.getAttribute('aria-expanded') === 'true';
     closePop();
@@ -132,23 +212,24 @@
     const specUrl = (branch) => `/${repo}/actions/manual?workflow=${encodeURIComponent(wf)}${branch ? `&branch=${encodeURIComponent(branch)}` : ''}`;
     let spec;
     try {
-      const [s, refs] = await Promise.all([getJSON(specUrl()), getJSON(`/${repo}/refs?type=branch`).catch(() => ({ refs: [] }))]);
+      const [s, refs, recentAll] = await Promise.all([getJSON(specUrl()), getJSON(`/${repo}/refs?type=branch`).catch(() => ({ refs: [] })), sget(KEY_BRANCHES)]);
       spec = s;
       if (!pop.isConnected) return;
-      const branches = [...new Set([spec.selectedRef, ...(refs.refs || [])])].filter(Boolean);
-      const branch = el('select', { id: 'ghrf-in-branch', className: 'form-select' }, ...branches.map((b) => el('option', { value: b, textContent: b })));
-      branch.value = spec.selectedRef;
+      const known = new Set(refs.refs || []);
+      const recent = (recentAll[repo] || []).filter((b) => known.has(b) && b !== spec.defaultRef);
+      const branches = [...new Set([spec.defaultRef, ...recent, spec.selectedRef, ...known])].filter(Boolean);
+      const tags = Object.fromEntries([...recent.map((b) => [b, 'récente']), [spec.defaultRef, 'par défaut']]);
       const inputs = el('div');
       const fill = () => inputs.replaceChildren(...(spec.inputs || []).map((i) => field(i, values()[i.name])));
       const values = () => Object.fromEntries([...inputs.querySelectorAll('[data-input]')].map((c) => [c.dataset.input, c.type === 'checkbox' ? String(c.checked) : c.value]));
       fill();
       // Les inputs peuvent différer d'une branche à l'autre : on relit le formulaire, en gardant les valeurs saisies.
-      branch.addEventListener('change', async () => {
-        try { spec = await getJSON(specUrl(branch.value)); fill(); } catch (e) { msg.className = 'ghrf-msg err'; msg.textContent = `❌ ${e.message}`; }
+      const branch = branchPicker(branches, spec.selectedRef, tags, async (b) => {
+        try { spec = await getJSON(specUrl(b)); fill(); } catch (e) { msg.className = 'ghrf-msg err'; msg.textContent = `❌ ${e.message}`; }
       });
       const run = el('button', { type: 'submit', className: 'btn btn-primary', textContent: 'Lancer' });
       const cancel = el('button', { type: 'button', className: 'btn', textContent: 'Annuler', onclick: closePop });
-      const form = el('form', {}, el('div', { className: 'ghrf-f' }, el('label', { htmlFor: 'ghrf-in-branch', textContent: 'Branche' }), branch),
+      const form = el('form', {}, el('div', { className: 'ghrf-f' }, el('label', { htmlFor: 'ghrf-in-branch', textContent: 'Branche' }), branch.el),
         inputs, el('div', { className: 'ghrf-a' }, cancel, run));
       form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
@@ -163,6 +244,8 @@
           const r = await fetch(spec.triggerPath || `/${repo}/actions/manual`, { method: 'POST', body: fd, credentials: 'same-origin', headers: VERIFIED });
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           msg.className = 'ghrf-msg ok'; msg.textContent = `✓ Lancé sur ${branch.value}`;
+          const all = await sget(KEY_BRANCHES);
+          sset({ ...all, [repo]: [branch.value, ...(all[repo] || []).filter((b) => b !== branch.value)].slice(0, MAX_RECENT_BRANCHES) }, KEY_BRANCHES);
           setTimeout(() => location.reload(), 1500);   // la liste des runs ne montre le nouveau run qu'après rechargement
         } catch (e) {
           run.disabled = false;
@@ -171,7 +254,7 @@
       });
       msg.textContent = '';
       pop.insertBefore(form, msg);
-      branch.focus();
+      branch.input.focus();   // liste ouverte d'emblée, comme le menu des repos
     } catch (e) {
       msg.className = 'ghrf-msg err';
       msg.textContent = `❌ Formulaire indisponible (${e.message})`;

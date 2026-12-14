@@ -173,6 +173,7 @@
     }
     return { score: s - text.length * 0.2 - (pos[pos.length - 1] - pos[0]) * 0.5, pos };
   }
+  globalThis.ghrfFuzzy = fuzzy;   // réutilisé par actions-run.js (même monde isolé que ce script)
 
   function matchRepo(r, terms) {
     let total = 0;
