@@ -5,7 +5,7 @@
   if (window.__ghrfGraphLoaded) return;
   window.__ghrfGraphLoaded = true;
 
-  const RUN_PAGE = /^\/[^/]+\/[^/]+\/actions\/runs\/\d+(\/attempts\/\d+)?\/?$/;
+  const RUN_PAGE = /^\/[^/]+\/[^/]+\/actions\/runs\/\d+(\/|$)/;   // run, tentative ou job
   // Type d'un job d'après l'emoji de la fin de son nom, sinon un mot-clé : [emoji, mot-clé, couleur, type].
   const TYPES = [
     [/🖥️|🚀|📤/, /deploy/i, '#3fb950', 'deploy'],
@@ -25,7 +25,9 @@
     .WorkflowJob[data-ghrf-type] { border-left: 4px solid var(--ghrf-type) !important; }
     .WorkflowJob[data-ghrf-env=prod] { background-image: linear-gradient(90deg, rgba(248,81,73,.16), transparent 70%) !important; }
     .WorkflowJob[data-ghrf-env=dev] { background-image: linear-gradient(90deg, rgba(56,139,253,.16), transparent 70%) !important; }
-    .ghrf-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .ghrf-label { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+    .ghrf-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ghrf-sub { font-size: 11px; font-weight: 400; color: var(--fgColor-muted, #8b949e); }
     .WorkflowJob[data-ghrf-skipped] { opacity: .45; }
     .WorkflowJob[data-ghrf-failed] { outline: 2px solid var(--fgColor-danger, #f85149); animation: ghrf-pulse 1.6s ease-in-out infinite; }
     @keyframes ghrf-pulse { 50% { outline-color: transparent; } }
@@ -42,6 +44,12 @@
   const seconds = (t) => [...(t || '').matchAll(/(\d+)\s*([hms])/g)].reduce((n, [, v, u]) => n + v * { h: 3600, m: 60, s: 1 }[u], 0);
 
   function decorate() {
+    // Barre latérale « All jobs » : groupes (workflows appelés) dépliés une fois, ici et sur les pages de job.
+    document.querySelectorAll('nav[aria-label="Workflow run"] li[data-has-subitem] > button[aria-expanded="false"]').forEach((b) => {
+      const li = b.parentElement;
+      if (!li.dataset.ghrfOpened) { li.dataset.ghrfOpened = '1'; b.click(); }
+    });
+
     const graph = document.querySelector('action-graph');
     if (!graph) return;
 
@@ -68,8 +76,14 @@
       // Le chemin "Appelant / Workflow / …" est coupé par GitHub : on garde la fin (l'environnement se lit au fond teinté).
       const txt = full.split(' / ').pop();
       const env = ENV(full);
-      if (label.textContent !== txt || !label.firstElementChild) {
-        label.replaceChildren(Object.assign(document.createElement('span'), { className: 'ghrf-label', textContent: txt }));
+      if (label.dataset.ghrf !== txt || !label.firstElementChild?.classList.contains('ghrf-label')) {
+        label.dataset.ghrf = txt;
+        // "🖥️ Deploy (ubuntu@1.2.3.4)" → "🖥️ Deploy" puis l'IP en petit sur une 2e ligne.
+        const [, main, sub] = txt.match(/^(.*?)\s*\(([^()]+)\)$/) || [, txt];
+        const box = Object.assign(document.createElement('span'), { className: 'ghrf-label' });
+        box.append(Object.assign(document.createElement('span'), { textContent: main }));
+        if (sub) box.append(Object.assign(document.createElement('span'), { className: 'ghrf-sub', textContent: sub }));
+        label.replaceChildren(box);
       }
 
       const type = typeOf(txt);
