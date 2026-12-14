@@ -19,6 +19,8 @@ Menu flottant sur github.com pour chercher et ouvrir tous vos repos, perso et or
 - Détection des projets, sans token (via votre session) : d'abord les projets liés au repo (onglet « Projects »), sinon les projets ouverts du propriétaire (orga ou user) qui contiennent des issues/PR de ce repo (20 premiers projets, 1re page d'items). Les projets fermés sont ignorés. La ligne d'état et l'option « Logs de debug » de ⚙ expliquent pourquoi le bouton est caché.
 - ⚙ dans le panneau : réordonner (↑ ↓) et masquer les menus des repos (Code, Issues, Pull requests…). Réglage global, appliqué à tous les repos.
 
+- Page d'un run GitHub Actions : graph plus lisible. Matrices dépliées, noms raccourcis (fin du chemin + 🔴/🔵 de l'environnement), titres de matrice sans le template `${{ … }}` brut, trait coloré par type de job (déploiement vert, build orange, check violet, préparation gris, d'après l'emoji ou un mot-clé du nom), fond rouge/bleu pour production/development, jobs sautés estompés, barre de durée sous chaque job. Si un job échoue : bandeau rouge avec les liens vers les jobs en échec, job encadré en rouge et ❌ dans le titre de l'onglet.
+
 Pour changer le raccourci : `chrome://extensions/shortcuts`.
 
 ## Sources des données
