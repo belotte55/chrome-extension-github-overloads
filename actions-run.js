@@ -33,7 +33,7 @@
       font-size: 14px; color: var(--fgColor-default, #f0f6fc); background: var(--overlay-bgColor, #151b23);
       border: 1px solid var(--borderColor-default, #3d444d); box-shadow: var(--shadow-floating-large, 0 8px 24px rgba(0,0,0,.5)); }
     #ghrf-run-pop h3 { font-size: 14px; margin: 0 0 12px; }
-    #ghrf-run-pop label { display: block; font-weight: 600; margin: 0 0 4px; }
+    #ghrf-run-pop label { display: block; width: fit-content; font-weight: 600; margin: 0 0 4px; }
     #ghrf-run-pop .ghrf-f { margin-bottom: 12px; }
     #ghrf-run-pop .ghrf-d { font-size: 12px; color: var(--fgColor-muted, #9198a1); margin-top: 2px; }
     #ghrf-run-pop select, #ghrf-run-pop input:not([type=checkbox]) { width: 100%; }
@@ -188,9 +188,10 @@
       list.children[sel]?.scrollIntoView({ block: 'nearest' });
     };
 
-    // La liste s'ouvre au clic dans le champ, à la frappe ou avec ↑ ↓, pas au simple focus (clic sur le label, Tab…).
+    // La liste s'ouvre au clic dans le champ, à la frappe ou avec ↑ ↓, pas au simple focus (Tab…). mousedown et non
+    // click : un clic sur le label renvoie un « click » au champ, jamais un mousedown.
     input.addEventListener('focus', () => input.select());
-    input.addEventListener('click', () => { if (list.hidden) show(); });
+    input.addEventListener('mousedown', () => { if (list.hidden) show(); });
     input.addEventListener('input', () => { sel = 0; show(); list.scrollTop = 0; });
     input.addEventListener('blur', hide);
     input.addEventListener('keydown', (e) => {
