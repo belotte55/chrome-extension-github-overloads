@@ -188,7 +188,9 @@
       list.children[sel]?.scrollIntoView({ block: 'nearest' });
     };
 
-    input.addEventListener('focus', () => { input.select(); show(); });
+    // La liste s'ouvre au clic dans le champ, à la frappe ou avec ↑ ↓, pas au simple focus (clic sur le label, Tab…).
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('click', () => { if (list.hidden) show(); });
     input.addEventListener('input', () => { sel = 0; show(); list.scrollTop = 0; });
     input.addEventListener('blur', hide);
     input.addEventListener('keydown', (e) => {
@@ -258,7 +260,7 @@
       });
       msg.textContent = '';
       pop.insertBefore(form, msg);
-      branch.input.focus();   // liste ouverte d'emblée, comme le menu des repos
+      branch.input.focus();   // taper suffit pour chercher une branche
     } catch (e) {
       msg.className = 'ghrf-msg err';
       msg.textContent = `❌ Formulaire indisponible (${e.message})`;
