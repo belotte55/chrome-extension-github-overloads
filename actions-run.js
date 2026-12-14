@@ -112,13 +112,15 @@
   function field(input, value) {
     const id = `ghrf-in-${input.name}`;
     const type = input.type.replace('WORKFLOW_DISPATCH_INPUT_TYPE_', '');
-    let ctl;
+    let ctl, wrap;
     if (type === 'BOOLEAN') {
       ctl = el('input', { type: 'checkbox', id, checked: String(value ?? input.defaultValue) === 'true' });
     } else if (input.options?.length) {
-      ctl = el('select', { id, className: 'form-select' }, ...input.options.map((o) => el('option', { value: o, textContent: o })));
       // Une valeur gardée d'une autre branche peut ne plus exister dans les options de celle-ci.
-      ctl.value = input.options.includes(value) ? value : input.defaultValue ?? input.options[0];
+      const initial = input.options.includes(value) ? value : input.defaultValue || input.options[0];
+      const p = picker({ id, items: input.options, initial, tags: input.defaultValue ? { [input.defaultValue]: 'par défaut' } : {} });
+      ctl = p.input;
+      wrap = p.el;
     } else {
       ctl = el('input', { id, className: 'form-control', type: type === 'NUMBER' ? 'number' : 'text', value: value ?? input.defaultValue ?? '', required: input.required });
     }
@@ -126,25 +128,27 @@
     const lab = el('label', { htmlFor: id, textContent: input.description || input.name });
     if (input.required) lab.append(' *');
     const box = el('div', { className: 'ghrf-f' });
-    if (type === 'BOOLEAN') { lab.prepend(ctl, ' '); box.append(lab); } else box.append(lab, ctl);
+    if (type === 'BOOLEAN') { lab.prepend(ctl, ' '); box.append(lab); } else box.append(lab, wrap || ctl);
     if (input.description) box.append(el('div', { className: 'ghrf-d', textContent: input.name }));
     return box;
   }
 
-  // Sélecteur de branche façon menu des repos : recherche floue (« dev ma » → feature/dev-match), lettres trouvées
-  // en surbrillance, ↑ ↓ Entrée Échap. Sans recherche : branche par défaut, puis dernières lancées, puis les autres.
-  function branchPicker(branches, initial, tags, onPick) {
+  // Sélecteur façon menu des repos (branche et inputs à choix) : recherche floue (« dev ma » → feature/dev-match),
+  // lettres trouvées en surbrillance, ↑ ↓ Entrée Échap. Sans recherche : les choix dans l'ordre donné.
+  // La valeur retenue est dans input.dataset.value (le texte du champ peut être une recherche en cours).
+  function picker({ id, items, initial, tags = {}, onPick = () => {} }) {
     let chosen = initial, results = [], sel = 0;
-    const input = el('input', { id: 'ghrf-in-branch', className: 'form-control', value: initial, autocomplete: 'off', spellcheck: false });
+    const input = el('input', { id, className: 'form-control', value: initial, autocomplete: 'off', spellcheck: false });
+    input.dataset.value = initial;
     input.setAttribute('role', 'combobox');
     const list = el('div', { className: 'ghrf-list', hidden: true });
     list.setAttribute('role', 'listbox');
 
     const search = (q) => {
       const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-      if (!terms.length) return branches.map((b) => ({ b, hl: new Set() }));
+      if (!terms.length) return items.map((b) => ({ b, hl: new Set() }));
       const fuzzy = globalThis.ghrfFuzzy || ((t, s) => (s.includes(t) ? { score: 1, pos: [] } : null));
-      return branches.map((b) => {
+      return items.map((b) => {
         let score = 0;
         const hl = new Set();
         for (const t of terms) {
@@ -168,13 +172,13 @@
         if (tags[b]) opt.append(el('i', { textContent: tags[b] }));
         opt.addEventListener('mousedown', (e) => { e.preventDefault(); pick(b); });
         return opt;
-      }) : [el('div', { className: 'ghrf-empty', textContent: 'Aucune branche trouvée.' })]));
+      }) : [el('div', { className: 'ghrf-empty', textContent: 'Aucun résultat.' })]));
     };
     const show = () => { list.hidden = false; render(); };
     const hide = () => { list.hidden = true; if (input.value !== chosen) input.value = chosen; };
     const pick = (b) => {
       const changed = b !== chosen;
-      chosen = b; input.value = b; list.hidden = true;
+      chosen = b; input.value = b; input.dataset.value = b; list.hidden = true;
       if (changed) onPick(b);
     };
     const setSel = (i) => {
@@ -191,7 +195,7 @@
       if (e.key === 'ArrowDown') { e.preventDefault(); if (list.hidden) show(); else setSel(sel + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); if (list.hidden) show(); else setSel(sel - 1); }
       else if (e.key === 'Enter') {
-        e.preventDefault();   // jamais de lancement depuis le champ branche
+        e.preventDefault();   // jamais de lancement depuis un sélecteur
         if (!list.hidden && results[sel]) pick(results[sel].b);
       } else if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); hide(); }
     });
@@ -221,12 +225,12 @@
       const tags = Object.fromEntries([...recent.map((b) => [b, 'récente']), [spec.defaultRef, 'par défaut']]);
       const inputs = el('div');
       const fill = () => inputs.replaceChildren(...(spec.inputs || []).map((i) => field(i, values()[i.name])));
-      const values = () => Object.fromEntries([...inputs.querySelectorAll('[data-input]')].map((c) => [c.dataset.input, c.type === 'checkbox' ? String(c.checked) : c.value]));
+      const values = () => Object.fromEntries([...inputs.querySelectorAll('[data-input]')].map((c) => [c.dataset.input, c.type === 'checkbox' ? String(c.checked) : c.dataset.value ?? c.value]));
       fill();
       // Les inputs peuvent différer d'une branche à l'autre : on relit le formulaire, en gardant les valeurs saisies.
-      const branch = branchPicker(branches, spec.selectedRef, tags, async (b) => {
+      const branch = picker({ id: 'ghrf-in-branch', items: branches, initial: spec.selectedRef, tags, onPick: async (b) => {
         try { spec = await getJSON(specUrl(b)); fill(); } catch (e) { msg.className = 'ghrf-msg err'; msg.textContent = `❌ ${e.message}`; }
-      });
+      } });
       const run = el('button', { type: 'submit', className: 'btn btn-primary', textContent: 'Lancer' });
       const cancel = el('button', { type: 'button', className: 'btn', textContent: 'Annuler', onclick: closePop });
       const form = el('form', {}, el('div', { className: 'ghrf-f' }, el('label', { htmlFor: 'ghrf-in-branch', textContent: 'Branche' }), branch.el),
