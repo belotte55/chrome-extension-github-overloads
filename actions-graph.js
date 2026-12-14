@@ -6,13 +6,18 @@
   window.__ghrfGraphLoaded = true;
 
   const RUN_PAGE = /^\/[^/]+\/[^/]+\/actions\/runs\/\d+(\/attempts\/\d+)?\/?$/;
-  // Type d'un job d'après l'emoji (ou un mot-clé) de la fin de son nom : [regex, couleur, type].
+  // Type d'un job d'après l'emoji de la fin de son nom, sinon un mot-clé : [emoji, mot-clé, couleur, type].
   const TYPES = [
-    [/🖥️|🚀|📤|deploy/i, '#3fb950', 'deploy'],
-    [/🏗️|🔨|📦|build|compile/i, '#d29922', 'build'],
-    [/🔍|🧪|lint|test|check/i, '#a371f7', 'check'],
-    [/📋|⏭️|🔗|⚙️|prepare|setup|resolve/i, '#6e7681', 'setup'],
+    [/🖥️|🚀|📤/, /deploy/i, '#3fb950', 'deploy'],
+    [/🏗️|🔨|📦/, /build|compile/i, '#d29922', 'build'],
+    [/🔍|🧪/, /lint|test|check/i, '#a371f7', 'check'],
+    [/📋|⏭️|🔗|⚙️/, /prepare|setup|resolve/i, '#6e7681', 'setup'],
   ];
+  // L'emoji passe avant les mots-clés (« 🔗 Deploy link » est de la préparation), et le premier emoji du nom gagne.
+  const typeOf = (name) => {
+    const byEmoji = TYPES.map((t) => [name.search(t[0]), t]).filter(([i]) => i >= 0).sort((a, b) => a[0] - b[0])[0];
+    return byEmoji ? byEmoji[1] : TYPES.find((t) => t[1].test(name));
+  };
   const ENV = (s) => (/🔴|production/i.test(s) ? 'prod' : /🔵|development|staging/i.test(s) ? 'dev' : '');
 
   const style = document.createElement('style');
@@ -20,6 +25,7 @@
     .WorkflowJob[data-ghrf-type] { border-left: 4px solid var(--ghrf-type) !important; }
     .WorkflowJob[data-ghrf-env=prod] { background-image: linear-gradient(90deg, rgba(248,81,73,.16), transparent 70%) !important; }
     .WorkflowJob[data-ghrf-env=dev] { background-image: linear-gradient(90deg, rgba(56,139,253,.16), transparent 70%) !important; }
+    .ghrf-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     .WorkflowJob[data-ghrf-skipped] { opacity: .45; }
     .WorkflowJob[data-ghrf-failed] { outline: 2px solid var(--fgColor-danger, #f85149); animation: ghrf-pulse 1.6s ease-in-out infinite; }
     @keyframes ghrf-pulse { 50% { outline-color: transparent; } }
@@ -59,15 +65,15 @@
       const full = j.querySelector('tool-tip')?.textContent.trim();
       const label = j.querySelector('.css-truncate-overflow');
       if (!full || !label) return;   // matrice encore repliée
-      const last = full.split(' / ').pop();
+      // Le chemin "Appelant / Workflow / …" est coupé par GitHub : on garde la fin (l'environnement se lit au fond teinté).
+      const txt = full.split(' / ').pop();
       const env = ENV(full);
-      // Le chemin "Appelant / Workflow / …" est coupé par GitHub : on garde la fin, avec l'emoji d'environnement.
-      const envEmoji = full.match(/🔴|🔵/)?.[0];
-      const txt = envEmoji && !last.includes(envEmoji) ? `${envEmoji} ${last}` : last;
-      if (label.textContent !== txt) label.textContent = txt;
+      if (label.textContent !== txt || !label.firstElementChild) {
+        label.replaceChildren(Object.assign(document.createElement('span'), { className: 'ghrf-label', textContent: txt }));
+      }
 
-      const type = TYPES.find(([re]) => re.test(last));
-      if (type) { j.dataset.ghrfType = type[2]; j.style.setProperty('--ghrf-type', type[1]); }
+      const type = typeOf(txt);
+      if (type) { j.dataset.ghrfType = type[3]; j.style.setProperty('--ghrf-type', type[2]); }
       if (env) j.dataset.ghrfEnv = env;
       const icon = j.querySelector('svg.octicon')?.classList;
       j.toggleAttribute('data-ghrf-skipped', !!icon?.contains('octicon-skip'));
