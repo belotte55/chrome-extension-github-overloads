@@ -270,7 +270,7 @@
     .cirow { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--fg); text-decoration: none; }
     .cirow:hover { background: var(--hover); }
     .cisettings[hidden] { display: none; }
-    .cisettings { flex: none; border-bottom: 1px solid var(--border); }
+    .cisettings { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--border); }
     .cilabel { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     .ciflt { width: 100%; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
     .cirow .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
@@ -385,7 +385,7 @@
             <button class="iconbtn cirefresh" title="Rafraîchir">${ICON_REFRESH}</button>
             <button class="iconbtn cigear" title="Réglages : filtrer les repos">${ICON_GEAR}</button>
           </div>
-          <div class="settings cisettings" hidden>
+          <div class="cisettings" hidden>
             <label class="cilabel">Repos à inclure (séparés par des virgules ; <code>*</code> = n'importe quoi, <code>!</code> devant = exclure)</label>
             <input class="ciflt" type="text" spellcheck="false" autocomplete="off" placeholder="ex. back-*, gcf-*, !*-old">
             <div class="pjstatus">Comparé au nom du repo (ou à <code>orga/repo</code> si le motif contient un /). Vide = tous. Entrée pour appliquer.</div>
