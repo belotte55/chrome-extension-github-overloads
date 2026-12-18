@@ -267,14 +267,30 @@
     .pjbtn[hidden], .pjmenu[hidden], .cibtn[hidden] { display: none; }
     .cibtn { background: linear-gradient(135deg, #bf8700, #8250df); padding: 0; }
     .cihead { font-weight: 600; color: var(--fg); flex: 1; }
-    .cirow { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--fg); text-decoration: none; }
-    .cirow:hover { background: var(--hover); }
+    .cipanel { width: min(1180px, 100%); max-height: 84vh; }
+    .cigrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; padding: 6px; }
+    .cicard { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-left: 4px solid var(--st);
+      border-radius: 10px; background: color-mix(in srgb, var(--st) 7%, transparent); }
+    .cirepo { display: block; padding: 2px 6px 4px; color: var(--fg); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cirepo:hover .name { color: var(--accent); }
+    .cirun { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; color: var(--fg); text-decoration: none; min-width: 0; }
+    a.cirun:hover { background: var(--hover); }
+    .cirun.none { color: var(--muted); }
+    .cirun .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+    .cirun .dot.live { animation: ghrf-blink 1.2s ease-in-out infinite; }
+    @keyframes ghrf-blink { 50% { opacity: .3; } }
+    .cimain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .cit { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cis { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .cirun .when { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .cienv { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border); }
+    .env { flex: none; width: 40px; text-align: center; font-size: 10px; letter-spacing: .04em; border-radius: 4px; padding: 1px 0; color: #fff; }
+    .env.dev { background: #0969da; }
+    .env.prod { background: #cf222e; }
     .cisettings[hidden] { display: none; }
     .cisettings { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--border); }
     .cilabel { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     .ciflt { width: 100%; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
-    .cirow .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-    .cirow .when { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; text-align: right; }
     .pjbtn b { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--emph); color: var(--onemph); font-size: 10px; line-height: 16px; text-align: center; padding: 0 3px; }
     .pjmenu {
       position: fixed; z-index: 2147483646; min-width: 220px; max-width: 360px; padding: 4px;
@@ -381,7 +397,7 @@
       </div>
       <div class="overlay ciov" hidden>
         <div class="panel cipanel" role="dialog" aria-label="Dernières CI">
-          <div class="head">${ICON_CI}<span class="cihead">Dernière CI de chaque repo de mes organisations</span>
+          <div class="head">${ICON_CI}<span class="cihead">CI et déploiements des repos de mes organisations</span>
             <button class="iconbtn cirefresh" title="Rafraîchir">${ICON_REFRESH}</button>
             <button class="iconbtn cigear" title="Réglages : filtrer les repos">${ICON_GEAR}</button>
           </div>
@@ -835,6 +851,33 @@
     return { color: CI_COLOR[c] || '#8c959f', label: CI_LABEL[c] || c.toLowerCase() };
   };
 
+  // Déploiement = workflow « deploy » ou « CD ». Environnement lu dans le run-name (production, development/staging, both),
+  // sinon d'après la branche (main/master = prod), comme le « inherit » des workflows MPG.
+  const isDeploy = (run) => /deploy|(^|[^a-z])cd([^a-z]|$)/i.test(`${run.workflowName} ${run.name} ${run.workflowFilePath}`);
+  function deployEnvs(run) {
+    const branch = String(run.branch?.name || '').replace(/^refs\/heads\//, '');
+    const named = run.name && run.name !== run.workflowName ? run.name : (/^\W/.test(run.title || '') ? run.title : '');
+    let t = `${named} ${run.workflowName || ''}`;
+    if (branch) t = t.split(branch).join(' ');   // « Deploying production (develop) » : la branche ne dit rien de l'env
+    const prod = /prod/i.test(t), dev = /\bdev|\bstaging/i.test(t);
+    if (prod || dev) return [...(dev ? ['dev'] : []), ...(prod ? ['prod'] : [])];
+    if (/\bboth\b/i.test(t)) return ['dev', 'prod'];
+    return [/^(main|master)$/.test(branch) ? 'prod' : 'dev'];
+  }
+  function lastDeploys(runs, out = {}) {
+    for (const run of runs) {
+      if (!isDeploy(run) || /SKIPPED/.test(run.state?.conclusion || '')) continue;
+      for (const env of deployEnvs(run)) if (!out[env]) out[env] = run;
+    }
+    return out;
+  }
+  // Page d'un workflow : HTML seulement, avec les runs dans le JSON embarqué de l'appli React.
+  async function workflowRuns(full, file) {
+    const html = await getText(`/${full}/actions/workflows/${encodeURIComponent(file.split('/').pop())}`);
+    const json = (html.match(/<script type="application\/json" data-target="react-app\.embeddedData">([\s\S]*?)<\/script>/) || [])[1];
+    return json ? JSON.parse(json).payload?.workflowRunsRoute?.workflowRuns || [] : [];
+  }
+
   async function loadCi(force) {
     if (ci.loading || (!force && Date.now() - ci.ts < CI_TTL)) return renderCi();
     ci.loading = true;
@@ -850,8 +893,17 @@
       while (next < repos.length) {
         const r = repos[next++];
         try {
-          const run = (await getJSON(`/${r.full}/actions`)).payload?.allWorkflowRunsRoute?.workflowRuns?.[0];
-          if (run) rows.push({ r, run });
+          const runs = (await getJSON(`/${r.full}/actions`)).payload?.allWorkflowRunsRoute?.workflowRuns || [];
+          if (!runs.length) continue;
+          const dep = lastDeploys(runs);
+          if (!dep.dev || !dep.prod) {
+            // Derniers déploiements hors de la 1re page : on lit la page du (des) workflow(s) de déploiement.
+            const files = [...new Set(runs.filter(isDeploy).map((x) => x.workflowFilePath))].slice(0, 2);
+            for (const f of files.length ? files : ['.github/workflows/deploy.yml']) {
+              try { lastDeploys(await workflowRuns(r.full, f), dep); } catch { /* pas de workflow deploy.yml */ }
+            }
+          }
+          rows.push({ r, run: runs[0], dep });
         } catch { errors++; }
       }
     };
@@ -864,17 +916,24 @@
   function renderCi() {
     if (ciOv.hidden) return;
     ciRefresh.classList.toggle('spin', ci.loading);
-    ciList.innerHTML = ci.rows.length ? ci.rows.map(({ r, run }) => {
+    const line = (run, tag) => {
       const s = ciState(run);
       const branch = String(run.branch?.name || '').replace(/^refs\/heads\//, '');
-      return `<a class="cirow" href="${esc(run.runUrl)}" title="${esc(s.label)}">
-        <i class="dot" style="background:${s.color}"></i>
-        <div class="main"><div class="title"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span>
-          <span class="badge">${esc(run.workflowName || run.name)}</span>${s.live ? `<span class="badge">${esc(s.label)}</span>` : ''}</div>
-          <div class="desc">${esc(run.title)}${branch ? ` · ${esc(branch)}` : ''}${run.description?.actorName ? ` · ${esc(run.description.actorName)}` : ''}</div></div>
-        <span class="when">${esc(ago(run.createdAt?.timestamp))}</span>
-      </a>`;
-    }).join('') : `<div class="empty">${ci.loading ? 'Chargement des CI…' : `Aucune CI trouvée dans les repos de vos organisations${ciFilter ? ` (filtre : ${esc(ciFilter)})` : ''}.`}</div>`;
+      const sub = [branch, run.description?.actorName].filter(Boolean).join(' · ');
+      return `<a class="cirun" href="${esc(run.runUrl)}" title="${esc(`${s.label} — ${run.title || ''}`)}">
+        ${tag}<i class="dot${s.live ? ' live' : ''}" style="background:${s.color}"></i>
+        <span class="cimain"><span class="cit">${esc(tag ? s.label : run.workflowName || run.name)}${!tag && s.live ? ` · ${esc(s.label)}` : ''}</span>
+          <span class="cis">${esc(tag ? sub : run.title)}</span></span>
+        <span class="when">${esc(ago(run.createdAt?.timestamp))}</span></a>`;
+    };
+    const env = (dep, k, label) => (dep[k] ? line(dep[k], `<b class="env ${k}">${label}</b>`)
+      : `<div class="cirun none"><b class="env ${k}">${label}</b><span class="cis">Aucun déploiement récent</span></div>`);
+    ciList.innerHTML = ci.rows.length ? `<div class="cigrid">${ci.rows.map(({ r, run, dep }) => `
+      <div class="cicard" style="--st:${ciState(run).color}">
+        <a class="cirepo" href="https://github.com/${esc(r.full)}/actions"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span></a>
+        ${line(run, '')}
+        ${dep.dev || dep.prod ? `<div class="cienv">${env(dep, 'dev', 'DEV')}${env(dep, 'prod', 'PROD')}</div>` : ''}
+      </div>`).join('')}</div>` : `<div class="empty">${ci.loading ? 'Chargement des CI…' : `Aucune CI trouvée dans les repos de vos organisations${ciFilter ? ` (filtre : ${esc(ciFilter)})` : ''}.`}</div>`;
     ciStatus.textContent = ci.loading ? 'Mise à jour…'
       : `${ci.rows.length} repo(s) avec CI sur ${ci.checked || 0} interrogé(s)${ciFilter ? ' · filtré' : ''}${ci.errors ? ` · ⚠ ${ci.errors} erreur(s)` : ''}${ci.ts ? ` · maj ${ago(new Date(ci.ts).toISOString())}` : ''}`;
   }
