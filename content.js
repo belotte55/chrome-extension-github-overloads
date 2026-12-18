@@ -5,7 +5,7 @@
   window.__ghrfLoaded = true;
 
   // ---------------------------------------------------------------- config
-  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav', debug: 'ghrf:debug', ciFilter: 'ghrf:ciFilter' };
+  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav', debug: 'ghrf:debug', ciFilter: 'ghrf:ciFilter', ci: 'ghrf:ci', ciSeen: 'ghrf:ciSeen' };
   const NAV = 'nav[aria-label="Repository"]';   // barre de menus d'un repo (Code, Issues, …)
   const TTL = 15 * 60 * 1000;   // fraîcheur du cache
   const MAX_RENDER = 150;
@@ -291,6 +291,12 @@
     .cisettings { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--border); }
     .cilabel { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
     .ciflt { width: 100%; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+    .cibtn b { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: #d1242f; color: #fff;
+      font-size: 10px; line-height: 16px; text-align: center; padding: 0 3px; box-shadow: 0 0 0 2px var(--bg); }
+    .cibtn.alert { animation: ghrf-alert 1.6s ease-in-out infinite; }
+    @keyframes ghrf-alert { 50% { box-shadow: 0 0 0 6px rgba(209,36,47,.35); } }
+    .cicard.new { outline: 2px solid #d1242f; outline-offset: -1px; }
+    .cinew { margin-left: 6px; font-size: 10px; font-weight: 700; color: #fff; background: #d1242f; border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
     .pjbtn b { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--emph); color: var(--onemph); font-size: 10px; line-height: 16px; text-align: center; padding: 0 3px; }
     .pjmenu {
       position: fixed; z-index: 2147483646; min-width: 220px; max-width: 360px; padding: 4px;
@@ -398,6 +404,7 @@
       <div class="overlay ciov" hidden>
         <div class="panel cipanel" role="dialog" aria-label="Dernières CI">
           <div class="head">${ICON_CI}<span class="cihead">CI et déploiements des repos de mes organisations</span>
+            <button class="iconbtn ciseen" title="Tout marquer comme vu">✓</button>
             <button class="iconbtn cirefresh" title="Rafraîchir">${ICON_REFRESH}</button>
             <button class="iconbtn cigear" title="Réglages : filtrer les repos">${ICON_GEAR}</button>
           </div>
@@ -417,7 +424,7 @@
     listEl = $('.list'), chipsEl = $('.chips'), statusEl = $('.status'), refreshBtn = $('.refresh'),
     gearBtn = $('.gear'), settingsEl = $('.settings'), pjBtn = $('.pjbtn'), pjMenu = $('.pjmenu'),
     ciBtn = $('.cibtn'), ciOv = $('.ciov'), ciPanel = $('.cipanel'), ciList = $('.cilist'), ciStatus = $('.cistatus'), ciRefresh = $('.cirefresh'),
-    ciGear = $('.cigear'), ciSettings = $('.cisettings'), ciFlt = $('.ciflt');
+    ciGear = $('.cigear'), ciSettings = $('.cisettings'), ciFlt = $('.ciflt'), ciSeenBtn = $('.ciseen');
 
   const isOpen = () => !overlay.hidden;
 
@@ -831,6 +838,30 @@
   const CI_MAX = 50, CI_TTL = 2 * 60 * 1000;
   let ci = { ts: 0, rows: [], errors: 0, loading: false };
   let ciFilter = '';
+  let ciSeen = new Set();   // ids des runs en échec déjà regardés (page du run ouverte, ou « tout marquer comme vu »)
+  const CI_CHECK = 60 * 60 * 1000;   // vérification de fond (alarme du service worker toutes les heures)
+  const isRed = (run) => /FAILURE|TIMED_OUT/.test(run?.state?.conclusion || '');
+  const cardRuns = ({ run, dep }) => [run, dep.dev, dep.prod].filter(Boolean);
+  const unseenReds = () => [...new Set(ci.rows.flatMap(cardRuns).filter((x) => isRed(x) && !ciSeen.has(String(x.id))).map((x) => String(x.id)))];
+  // Seuls les champs affichés sont gardés en cache local (partagé entre onglets).
+  const slim = (x) => x && ({ id: x.id, runUrl: x.runUrl, name: x.name, workflowName: x.workflowName, title: x.title, state: x.state,
+    createdAt: { timestamp: x.createdAt?.timestamp }, branch: { name: x.branch?.name }, description: { actorName: x.description?.actorName } });
+  function updateCiAlert() {
+    const n = unseenReds().length;
+    ciBtn.classList.toggle('alert', n > 0);
+    ciBtn.innerHTML = ICON_CI + (n ? `<b>${n}</b>` : '');
+    ciBtn.title = n ? `${n} CI en échec pas encore regardée(s)` : 'Dernières CI de mes organisations';
+    try { chrome.runtime.sendMessage({ type: 'ghrf-badge', n }).catch(() => {}); } catch { /* contexte invalidé */ }
+  }
+  function markSeen(ids) {
+    const before = ciSeen.size;
+    ids.forEach((id) => ciSeen.add(String(id)));
+    if (ciSeen.size === before) return;
+    ciSeen = new Set([...ciSeen].slice(-500));
+    sset(K.ciSeen, [...ciSeen]);
+    updateCiAlert();
+    renderCi();
+  }
   // « back-*, !*-old » → inclus si un motif positif correspond (ou s'il n'y en a pas) et aucun motif ! ne correspond.
   function ciMatcher(spec) {
     const pats = spec.split(',').map((s) => s.trim()).filter(Boolean).map((p) => {
@@ -909,7 +940,9 @@
     };
     await Promise.all(Array.from({ length: 6 }, worker));
     rows.sort((a, b) => (b.run.createdAt?.timestamp || '').localeCompare(a.run.createdAt?.timestamp || ''));
-    ci = { ts: Date.now(), rows, errors, loading: false, checked: repos.length };
+    ci = { ts: Date.now(), rows: rows.map(({ r, run, dep }) => ({ r, run: slim(run), dep: { dev: slim(dep.dev), prod: slim(dep.prod) } })), errors, loading: false, checked: repos.length };
+    sset(K.ci, { ...ci, login: getLogin() });
+    updateCiAlert();
     renderCi();
   }
 
@@ -920,7 +953,7 @@
       const s = ciState(run);
       const branch = String(run.branch?.name || '').replace(/^refs\/heads\//, '');
       const sub = [branch, run.description?.actorName].filter(Boolean).join(' · ');
-      return `<a class="cirun" href="${esc(run.runUrl)}" title="${esc(`${s.label} — ${run.title || ''}`)}">
+      return `<a class="cirun" data-id="${esc(run.id)}" href="${esc(run.runUrl)}" title="${esc(`${s.label} — ${run.title || ''}`)}">
         ${tag}<i class="dot${s.live ? ' live' : ''}" style="background:${s.color}"></i>
         <span class="cimain"><span class="cit">${esc(tag ? s.label : run.workflowName || run.name)}${!tag && s.live ? ` · ${esc(s.label)}` : ''}</span>
           <span class="cis">${esc(tag ? sub : run.title)}</span></span>
@@ -929,8 +962,8 @@
     const env = (dep, k, label) => (dep[k] ? line(dep[k], `<b class="env ${k}">${label}</b>`)
       : `<div class="cirun none"><b class="env ${k}">${label}</b><span class="cis">Aucun déploiement récent</span></div>`);
     ciList.innerHTML = ci.rows.length ? `<div class="cigrid">${ci.rows.map(({ r, run, dep }) => `
-      <div class="cicard" style="--st:${ciState(run).color}">
-        <a class="cirepo" href="https://github.com/${esc(r.full)}/actions"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span></a>
+      <div class="cicard${cardRuns({ run, dep }).some((x) => isRed(x) && !ciSeen.has(String(x.id))) ? ' new' : ''}" style="--st:${ciState(run).color}">
+        <a class="cirepo" href="https://github.com/${esc(r.full)}/actions"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span>${cardRuns({ run, dep }).some((x) => isRed(x) && !ciSeen.has(String(x.id))) ? '<span class="cinew">NOUVEAU</span>' : ''}</a>
         ${line(run, '')}
         ${dep.dev || dep.prod ? `<div class="cienv">${env(dep, 'dev', 'DEV')}${env(dep, 'prod', 'PROD')}</div>` : ''}
       </div>`).join('')}</div>` : `<div class="empty">${ci.loading ? 'Chargement des CI…' : `Aucune CI trouvée dans les repos de vos organisations${ciFilter ? ` (filtre : ${esc(ciFilter)})` : ''}.`}</div>`;
@@ -948,6 +981,18 @@
   ciPanel.tabIndex = -1;
   ciBtn.addEventListener('click', toggleCi);
   ciRefresh.addEventListener('click', () => loadCi(true));
+  ciSeenBtn.addEventListener('click', () => markSeen(unseenReds()));
+  // Vérification de fond : déclenchée par l'alarme horaire du service worker (un seul onglet GitHub), ou au chargement si le cache a plus d'1 h.
+  const ciBackground = () => { if (getLogin() && !ci.loading && Date.now() - ci.ts >= CI_CHECK - 5 * 60 * 1000) loadCi(true); };
+  // Autres onglets : même cache, mêmes runs vus.
+  try {
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area !== 'local') return;
+      if (ch[K.ciSeen]) ciSeen = new Set(ch[K.ciSeen].newValue || []);
+      if (ch[K.ci] && !ci.loading && ch[K.ci].newValue?.login === getLogin()) ci = { ...ch[K.ci].newValue, loading: false };
+      if (ch[K.ci] || ch[K.ciSeen]) { updateCiAlert(); renderCi(); }
+    });
+  } catch { /* contexte invalidé */ }
   ciGear.addEventListener('click', () => {
     ciSettings.hidden = !ciSettings.hidden;
     ciGear.classList.toggle('on', !ciSettings.hidden);
@@ -968,6 +1013,7 @@
   ciPanel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); ciOv.hidden = true; } });
   ciList.addEventListener('click', (e) => {
     const a = e.target.closest('a[href]');
+    if (a?.dataset.id) markSeen([a.dataset.id]);
     if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     ciOv.hidden = true;
@@ -975,7 +1021,10 @@
   });
 
   try {
-    chrome.runtime.onMessage.addListener((m) => { if (m?.type === 'ghrf-toggle') toggle(); });
+    chrome.runtime.onMessage.addListener((m) => {
+      if (m?.type === 'ghrf-toggle') toggle();
+      if (m?.type === 'ghrf-ci-check') ciBackground();
+    });
   } catch { /* contexte invalidé */ }
 
   // GitHub (Turbo) remplace le <body> lors des navigations : on accroche l'hôte à <html> et on le ré-attache si besoin.
@@ -994,6 +1043,7 @@
     fab.hidden = ciBtn.hidden = !getLogin();
     const parts = location.pathname.split('/').filter(Boolean);
     if (parts.length < 2) return;
+    if (parts[2] === 'actions' && parts[3] === 'runs' && /^\d+$/.test(parts[4] || '')) markSeen([parts[4]]);
     const key = `${parts[0]}/${parts[1]}`.toLowerCase();
     if (state.repos.some((r) => r.key === key)) bumpRecent(key);
   }
@@ -1001,8 +1051,14 @@
 
   // ---------------------------------------------------------------- init
   (async () => {
-    const [cache, p, rc, f, fp, nv, dbg, cf] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav), sget(K.debug), sget(K.ciFilter)]);
+    const [cache, p, rc, f, fp, nv, dbg, cf, cc, cs] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav), sget(K.debug), sget(K.ciFilter), sget(K.ci), sget(K.ciSeen)]);
     ciFilter = typeof cf === 'string' ? cf : '';
+    if (Array.isArray(cs)) {   // fusion : une page de run a pu être marquée vue avant cette lecture
+      const n = ciSeen.size;
+      ciSeen = new Set([...cs, ...ciSeen]);
+      if (n) sset(K.ciSeen, [...ciSeen]);
+    }
+    if (cc && cc.login === getLogin() && Array.isArray(cc.rows)) ci = { ...cc, loading: false };
     if (nv && Array.isArray(nv.items) && Array.isArray(nv.hidden)) navCfg = nv;
     applyNav();
     debug = dbg === true;
@@ -1016,6 +1072,7 @@
     mount();
     trackVisit();
     checkProjects(true);   // l'intervalle a pu passer avant le chargement des réglages
-    if (login) (window.requestIdleCallback || setTimeout)(() => refresh(false), { timeout: 4000 });
+    updateCiAlert();
+    if (login) (window.requestIdleCallback || setTimeout)(() => { refresh(false).then(ciBackground); }, { timeout: 4000 });
   })();
 })();
