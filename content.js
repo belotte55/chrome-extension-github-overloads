@@ -5,7 +5,7 @@
   window.__ghrfLoaded = true;
 
   // ---------------------------------------------------------------- config
-  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav', debug: 'ghrf:debug', ciFilter: 'ghrf:ciFilter', ci: 'ghrf:ci', ciSeen: 'ghrf:ciSeen' };
+  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav', debug: 'ghrf:debug', ciFilter: 'ghrf:ciFilter', ci: 'ghrf:ci', ciSeen: 'ghrf:ciSeen', ciSize: 'ghrf:ciSize' };
   const NAV = 'nav[aria-label="Repository"]';   // barre de menus d'un repo (Code, Issues, …)
   const TTL = 15 * 60 * 1000;   // fraîcheur du cache
   const MAX_RENDER = 150;
@@ -267,7 +267,7 @@
     .pjbtn[hidden], .pjmenu[hidden], .cibtn[hidden] { display: none; }
     .cibtn { background: linear-gradient(135deg, #bf8700, #8250df); padding: 0; }
     .overlay.ciov { padding: 3vh 2vw; }
-    .panel.cipanel { width: min(1800px, 100%); max-height: 94vh; }
+    .panel.cipanel { width: min(1400px, 100%); max-width: 100%; max-height: 94vh; min-width: 420px; min-height: 260px; resize: both; }
     .ciq { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; padding: 4px 0; }
     .ciq::placeholder { color: var(--muted); }
     .cichips { flex: none; display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); overflow-x: auto; }
@@ -1002,6 +1002,13 @@
   ciBtn.addEventListener('click', toggleCi);
   ciRefresh.addEventListener('click', () => loadCi(true));
   ciSeenBtn.addEventListener('click', () => markSeen(unseenReds()));
+  // Taille choisie par la poignée de redimensionnement (CSS resize, qui écrit style.width/height) : mémorisée.
+  let ciSizeTimer = 0;
+  new ResizeObserver(() => {
+    if (ciOv.hidden || !ciPanel.style.width) return;
+    clearTimeout(ciSizeTimer);
+    ciSizeTimer = setTimeout(() => sset(K.ciSize, { w: ciPanel.style.width, h: ciPanel.style.height }), 300);
+  }).observe(ciPanel);
   ciQ.addEventListener('input', () => { renderCi(); ciList.scrollTop = 0; });
   ciChips.addEventListener('click', (e) => {
     const c = e.target.closest('.chip');
@@ -1090,8 +1097,9 @@
 
   // ---------------------------------------------------------------- init
   (async () => {
-    const [cache, p, rc, f, fp, nv, dbg, cf, cc, cs] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav), sget(K.debug), sget(K.ciFilter), sget(K.ci), sget(K.ciSeen)]);
+    const [cache, p, rc, f, fp, nv, dbg, cf, cc, cs, sz] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav), sget(K.debug), sget(K.ciFilter), sget(K.ci), sget(K.ciSeen), sget(K.ciSize)]);
     ciFilter = typeof cf === 'string' ? cf : '';
+    if (sz?.w) Object.assign(ciPanel.style, { width: sz.w, height: sz.h || '' });
     if (Array.isArray(cs)) {   // fusion : une page de run a pu être marquée vue avant cette lecture
       const n = ciSeen.size;
       ciSeen = new Set([...cs, ...ciSeen]);
