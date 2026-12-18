@@ -5,7 +5,7 @@
   window.__ghrfLoaded = true;
 
   // ---------------------------------------------------------------- config
-  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav', debug: 'ghrf:debug' };
+  const K = { cache: 'ghrf:cache', pins: 'ghrf:pins', recent: 'ghrf:recent', filter: 'ghrf:filter', fab: 'ghrf:fabLeft', nav: 'ghrf:nav', debug: 'ghrf:debug', ciFilter: 'ghrf:ciFilter' };
   const NAV = 'nav[aria-label="Repository"]';   // barre de menus d'un repo (Code, Issues, …)
   const TTL = 15 * 60 * 1000;   // fraîcheur du cache
   const MAX_RENDER = 150;
@@ -230,6 +230,8 @@
   const ICON_GEAR = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0a8.2 8.2 0 0 1 .701.031C9.444.095 9.99.645 10.16 1.29l.288 1.107c.018.066.079.158.212.224.231.114.454.243.668.386.123.082.233.09.299.071l1.103-.303c.644-.176 1.392.021 1.82.63.27.385.506.792.704 1.218.315.675.111 1.422-.364 1.891l-.814.806c-.049.048-.098.147-.088.294.016.257.016.515 0 .772-.01.147.038.246.088.294l.814.806c.475.469.679 1.216.364 1.891a7.977 7.977 0 0 1-.704 1.217c-.428.61-1.176.807-1.82.63l-1.102-.302c-.067-.019-.177-.011-.3.071a5.909 5.909 0 0 1-.668.386c-.133.066-.194.158-.211.224l-.29 1.106c-.168.646-.715 1.196-1.458 1.26a8.006 8.006 0 0 1-1.402 0c-.743-.064-1.289-.614-1.458-1.26l-.289-1.106c-.018-.066-.079-.158-.212-.224a5.738 5.738 0 0 1-.668-.386c-.123-.082-.233-.09-.299-.071l-1.103.303c-.644.176-1.392-.021-1.82-.63a8.12 8.12 0 0 1-.704-1.218c-.315-.675-.111-1.422.363-1.891l.815-.806c.05-.048.098-.147.088-.294a6.214 6.214 0 0 1 0-.772c.01-.147-.038-.246-.088-.294l-.815-.806C.635 6.045.431 5.298.746 4.623a7.92 7.92 0 0 1 .704-1.217c.428-.61 1.176-.807 1.82-.63l1.102.302c.067.019.177.011.3-.071.214-.143.437-.272.668-.386.133-.066.194-.158.211-.224l.29-1.106C6.009.645 6.556.095 7.299.03 7.53.01 7.764 0 8 0Zm-.571 1.525c-.036.003-.108.036-.137.146l-.289 1.105c-.147.561-.549.967-.998 1.189-.173.086-.34.183-.5.29-.417.278-.97.423-1.529.27l-1.103-.303c-.109-.03-.175.016-.195.045-.22.312-.412.644-.573.99-.014.031-.021.11.059.19l.815.806c.411.406.562.957.53 1.456a4.709 4.709 0 0 0 0 .582c.032.499-.119 1.05-.53 1.456l-.815.806c-.081.08-.073.159-.059.19.162.346.353.677.573.989.02.03.085.076.195.046l1.102-.303c.56-.153 1.113-.008 1.53.27.161.107.328.204.501.29.447.222.85.629.997 1.189l.289 1.105c.029.109.101.143.137.146a6.6 6.6 0 0 0 1.142 0c.036-.003.108-.036.137-.146l.289-1.105c.147-.561.549-.967.998-1.189.173-.086.34-.183.5-.29.417-.278.97-.423 1.529-.27l1.103.303c.109.029.175-.016.195-.045.22-.313.411-.644.573-.99.014-.031.021-.11-.059-.19l-.815-.806c-.411-.406-.562-.957-.53-1.456a4.709 4.709 0 0 0 0-.582c-.032-.499.119-1.05.53-1.456l.815-.806c.081-.08.073-.159.059-.19a6.464 6.464 0 0 0-.573-.989c-.02-.03-.085-.076-.195-.046l-1.102.303c-.56.153-1.113.008-1.53-.27a4.44 4.44 0 0 0-.501-.29c-.447-.222-.85-.629-.997-1.189l-.289-1.105c-.029-.11-.101-.143-.137-.146a6.6 6.6 0 0 0-1.142 0ZM11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9.5 8a1.5 1.5 0 1 0-3.001.001A1.5 1.5 0 0 0 9.5 8Z"/></svg>';
   const ICON_PROJECT = '<svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25ZM6.5 6.5v8h7.75a.25.25 0 0 0 .25-.25V6.5Zm8-1.5V1.75a.25.25 0 0 0-.25-.25H6.5V5Zm-13 1.5v7.75c0 .138.112.25.25.25H5v-8ZM5 5V1.5H1.75a.25.25 0 0 0-.25.25V5Z"/></svg>';
 
+  const ICON_CI = '<svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215Z"/></svg>';
+
   const CSS = `
     :host { all: initial; }
     * { box-sizing: border-box; }
@@ -255,14 +257,24 @@
     .fab:hover { transform: scale(1.07); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
     .fab.dragging { transition: none; cursor: grabbing; }
     .fab[hidden] { display: none; }
-    .pjbtn {
+    .pjbtn, .cibtn {
       position: fixed; z-index: 2147483646; width: 36px; height: 36px; border-radius: 50%;
       border: 1px solid rgba(255,255,255,.18); background: linear-gradient(135deg, #1f883d, #2f81f7); color: #fff;
       display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.25); text-decoration: none;
       transition: transform .12s ease;
     }
-    .pjbtn:hover { transform: scale(1.08); }
-    .pjbtn[hidden], .pjmenu[hidden] { display: none; }
+    .pjbtn:hover, .cibtn:hover { transform: scale(1.08); }
+    .pjbtn[hidden], .pjmenu[hidden], .cibtn[hidden] { display: none; }
+    .cibtn { background: linear-gradient(135deg, #bf8700, #8250df); padding: 0; }
+    .cihead { font-weight: 600; color: var(--fg); flex: 1; }
+    .cirow { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: var(--fg); text-decoration: none; }
+    .cirow:hover { background: var(--hover); }
+    .cisettings[hidden] { display: none; }
+    .cisettings { flex: none; border-bottom: 1px solid var(--border); }
+    .cilabel { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .ciflt { width: 100%; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+    .cirow .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+    .cirow .when { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; text-align: right; }
     .pjbtn b { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--emph); color: var(--onemph); font-size: 10px; line-height: 16px; text-align: center; padding: 0 3px; }
     .pjmenu {
       position: fixed; z-index: 2147483646; min-width: 220px; max-width: 360px; padding: 4px;
@@ -350,6 +362,7 @@
     <div class="wrap">
       <button class="fab" title="Mes repos (Alt+R)" aria-label="Mes repos" hidden>${ICON_FAB}</button>
       <a class="pjbtn" hidden></a>
+      <button class="cibtn" title="Dernières CI de mes organisations" aria-label="Dernières CI" hidden>${ICON_CI}</button>
       <div class="pjmenu" hidden></div>
       <div class="overlay" hidden>
         <div class="panel" role="dialog" aria-label="Mes repos">
@@ -366,12 +379,29 @@
           </div>
         </div>
       </div>
+      <div class="overlay ciov" hidden>
+        <div class="panel cipanel" role="dialog" aria-label="Dernières CI">
+          <div class="head">${ICON_CI}<span class="cihead">Dernière CI de chaque repo de mes organisations</span>
+            <button class="iconbtn cirefresh" title="Rafraîchir">${ICON_REFRESH}</button>
+            <button class="iconbtn cigear" title="Réglages : filtrer les repos">${ICON_GEAR}</button>
+          </div>
+          <div class="settings cisettings" hidden>
+            <label class="cilabel">Repos à inclure (séparés par des virgules ; <code>*</code> = n'importe quoi, <code>!</code> devant = exclure)</label>
+            <input class="ciflt" type="text" spellcheck="false" autocomplete="off" placeholder="ex. back-*, gcf-*, !*-old">
+            <div class="pjstatus">Comparé au nom du repo (ou à <code>orga/repo</code> si le motif contient un /). Vide = tous. Entrée pour appliquer.</div>
+          </div>
+          <div class="list cilist"></div>
+          <div class="foot"><span class="cistatus"></span><span class="hints"><kbd>Échap</kbd></span></div>
+        </div>
+      </div>
     </div>`;
 
   const $ = (s) => root.querySelector(s);
   const fab = $('.fab'), overlay = $('.overlay'), panel = $('.panel'), input = $('input'),
     listEl = $('.list'), chipsEl = $('.chips'), statusEl = $('.status'), refreshBtn = $('.refresh'),
-    gearBtn = $('.gear'), settingsEl = $('.settings'), pjBtn = $('.pjbtn'), pjMenu = $('.pjmenu');
+    gearBtn = $('.gear'), settingsEl = $('.settings'), pjBtn = $('.pjbtn'), pjMenu = $('.pjmenu'),
+    ciBtn = $('.cibtn'), ciOv = $('.ciov'), ciPanel = $('.cipanel'), ciList = $('.cilist'), ciStatus = $('.cistatus'), ciRefresh = $('.cirefresh'),
+    ciGear = $('.cigear'), ciSettings = $('.cisettings'), ciFlt = $('.ciflt');
 
   const isOpen = () => !overlay.hidden;
 
@@ -537,8 +567,12 @@
     const y = Math.min(Math.max(p.bottom, 4), window.innerHeight - 48);
     fab.style.left = `${x}px`;
     fab.style.bottom = `${y}px`;
-    // Bouton projet juste à droite du bouton flottant (à gauche s'il n'y a pas la place).
-    const px = x + 52 + 36 > window.innerWidth ? x - 44 : x + 52;
+    // Boutons CI puis projet juste à droite du bouton flottant (à gauche s'il n'y a pas la place).
+    const right = x + 52 + 80 <= window.innerWidth;
+    const cx = right ? x + 52 : x - 44;
+    const px = right ? x + 96 : x - 88;
+    ciBtn.style.left = `${cx}px`;
+    ciBtn.style.bottom = `${y + 4}px`;
     pjBtn.style.left = `${px}px`;
     pjBtn.style.bottom = `${y + 4}px`;
     pjMenu.style.left = `${Math.min(px, window.innerWidth - 370)}px`;
@@ -775,6 +809,112 @@
     if (!pjMenu.hidden && !e.composedPath().some((n) => n === pjMenu || n === pjBtn)) pjMenu.hidden = true;
   });
 
+  // ---------------------------------------------------------------- dernières CI des repos d'orga
+  // Source : /<owner>/<repo>/actions en JSON avec la session (même payload que la page Actions de GitHub).
+  // shortcut: seuls les CI_MAX repos d'orga mis à jour le plus récemment sont interrogés ; augmenter ou paginer si besoin.
+  const CI_MAX = 50, CI_TTL = 2 * 60 * 1000;
+  let ci = { ts: 0, rows: [], errors: 0, loading: false };
+  let ciFilter = '';
+  // « back-*, !*-old » → inclus si un motif positif correspond (ou s'il n'y en a pas) et aucun motif ! ne correspond.
+  function ciMatcher(spec) {
+    const pats = spec.split(',').map((s) => s.trim()).filter(Boolean).map((p) => {
+      const neg = p.startsWith('!');
+      const g = neg ? p.slice(1) : p;
+      const re = new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i');
+      return { neg, test: (r) => re.test(g.includes('/') ? r.full : r.name) };
+    });
+    const inc = pats.filter((p) => !p.neg), exc = pats.filter((p) => p.neg);
+    return (r) => (!inc.length || inc.some((p) => p.test(r))) && !exc.some((p) => p.test(r));
+  }
+  const CI_COLOR = { SUCCESS: '#1f883d', FAILURE: '#d1242f', TIMED_OUT: '#d1242f', STARTUP_FAILURE: '#d1242f', CANCELLED: '#8c959f', SKIPPED: '#8c959f', NEUTRAL: '#8c959f', ACTION_REQUIRED: '#bf8700' };
+  const CI_LABEL = { SUCCESS: 'Succès', FAILURE: 'Échec', TIMED_OUT: 'Délai dépassé', STARTUP_FAILURE: 'Échec au démarrage', CANCELLED: 'Annulé', SKIPPED: 'Ignoré', NEUTRAL: 'Neutre', ACTION_REQUIRED: 'Action requise' };
+  const ciState = (run) => {
+    const st = String(run.state?.status || '').replace('WORKFLOW_RUN_STATUS_', '');
+    const c = String(run.state?.conclusion || '').replace('WORKFLOW_RUN_CONCLUSION_', '');
+    if (st !== 'COMPLETED') return { color: '#bf8700', label: st === 'IN_PROGRESS' ? 'En cours' : 'En attente', live: true };
+    return { color: CI_COLOR[c] || '#8c959f', label: CI_LABEL[c] || c.toLowerCase() };
+  };
+
+  async function loadCi(force) {
+    if (ci.loading || (!force && Date.now() - ci.ts < CI_TTL)) return renderCi();
+    ci.loading = true;
+    renderCi();
+    if (!state.repos.length) await refresh(false);
+    const orgs = new Set(state.owners.slice(1).map((o) => o.toLowerCase()));   // owners[0] = compte perso
+    const keep = ciMatcher(ciFilter);
+    const repos = state.repos.filter((r) => orgs.has(r.owner.toLowerCase()) && !r.archived && keep(r))
+      .sort((a, b) => (b.updated || '').localeCompare(a.updated || '')).slice(0, CI_MAX);
+    const rows = [];
+    let errors = 0, next = 0;
+    const worker = async () => {
+      while (next < repos.length) {
+        const r = repos[next++];
+        try {
+          const run = (await getJSON(`/${r.full}/actions`)).payload?.allWorkflowRunsRoute?.workflowRuns?.[0];
+          if (run) rows.push({ r, run });
+        } catch { errors++; }
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    rows.sort((a, b) => (b.run.createdAt?.timestamp || '').localeCompare(a.run.createdAt?.timestamp || ''));
+    ci = { ts: Date.now(), rows, errors, loading: false, checked: repos.length };
+    renderCi();
+  }
+
+  function renderCi() {
+    if (ciOv.hidden) return;
+    ciRefresh.classList.toggle('spin', ci.loading);
+    ciList.innerHTML = ci.rows.length ? ci.rows.map(({ r, run }) => {
+      const s = ciState(run);
+      const branch = String(run.branch?.name || '').replace(/^refs\/heads\//, '');
+      return `<a class="cirow" href="${esc(run.runUrl)}" title="${esc(s.label)}">
+        <i class="dot" style="background:${s.color}"></i>
+        <div class="main"><div class="title"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span>
+          <span class="badge">${esc(run.workflowName || run.name)}</span>${s.live ? `<span class="badge">${esc(s.label)}</span>` : ''}</div>
+          <div class="desc">${esc(run.title)}${branch ? ` · ${esc(branch)}` : ''}${run.description?.actorName ? ` · ${esc(run.description.actorName)}` : ''}</div></div>
+        <span class="when">${esc(ago(run.createdAt?.timestamp))}</span>
+      </a>`;
+    }).join('') : `<div class="empty">${ci.loading ? 'Chargement des CI…' : `Aucune CI trouvée dans les repos de vos organisations${ciFilter ? ` (filtre : ${esc(ciFilter)})` : ''}.`}</div>`;
+    ciStatus.textContent = ci.loading ? 'Mise à jour…'
+      : `${ci.rows.length} repo(s) avec CI sur ${ci.checked || 0} interrogé(s)${ciFilter ? ' · filtré' : ''}${ci.errors ? ` · ⚠ ${ci.errors} erreur(s)` : ''}${ci.ts ? ` · maj ${ago(new Date(ci.ts).toISOString())}` : ''}`;
+  }
+
+  function toggleCi() {
+    if (!ciOv.hidden) { ciOv.hidden = true; return; }
+    close();
+    ciOv.hidden = false;
+    loadCi(false);
+    requestAnimationFrame(() => ciPanel.focus());
+  }
+  ciPanel.tabIndex = -1;
+  ciBtn.addEventListener('click', toggleCi);
+  ciRefresh.addEventListener('click', () => loadCi(true));
+  ciGear.addEventListener('click', () => {
+    ciSettings.hidden = !ciSettings.hidden;
+    ciGear.classList.toggle('on', !ciSettings.hidden);
+    if (!ciSettings.hidden) { ciFlt.value = ciFilter; ciFlt.focus(); }
+  });
+  function applyCiFilter() {
+    const v = ciFlt.value.trim();
+    if (v === ciFilter) return;
+    ciFilter = v;
+    sset(K.ciFilter, v);
+    ci.ts = 0;   // les repos interrogés changent : on recharge
+    loadCi(true);
+  }
+  ciFlt.addEventListener('change', applyCiFilter);
+  ciFlt.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyCiFilter(); } });
+  ciOv.addEventListener('mousedown', (e) => { if (e.target === ciOv) ciOv.hidden = true; });
+  ['keydown', 'keyup', 'keypress'].forEach((t) => ciPanel.addEventListener(t, (e) => e.stopPropagation()));
+  ciPanel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); ciOv.hidden = true; } });
+  ciList.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href]');
+    if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    ciOv.hidden = true;
+    go(a.href, false);
+  });
+
   try {
     chrome.runtime.onMessage.addListener((m) => { if (m?.type === 'ghrf-toggle') toggle(); });
   } catch { /* contexte invalidé */ }
@@ -783,7 +923,7 @@
   function mount() {
     if (!host.isConnected) document.documentElement.appendChild(host);
     if (!navStyle.isConnected) document.documentElement.appendChild(navStyle);
-    fab.hidden = !getLogin();
+    fab.hidden = ciBtn.hidden = !getLogin();
   }
   new MutationObserver(() => { if (!host.isConnected || !navStyle.isConnected) mount(); }).observe(document.documentElement, { childList: true });
 
@@ -792,7 +932,7 @@
   function trackVisit() {
     if (location.pathname === lastPath) return;
     lastPath = location.pathname;
-    fab.hidden = !getLogin();
+    fab.hidden = ciBtn.hidden = !getLogin();
     const parts = location.pathname.split('/').filter(Boolean);
     if (parts.length < 2) return;
     const key = `${parts[0]}/${parts[1]}`.toLowerCase();
@@ -802,7 +942,8 @@
 
   // ---------------------------------------------------------------- init
   (async () => {
-    const [cache, p, rc, f, fp, nv, dbg] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav), sget(K.debug)]);
+    const [cache, p, rc, f, fp, nv, dbg, cf] = await Promise.all([sget(K.cache), sget(K.pins), sget(K.recent), sget(K.filter), sget(K.fab), sget(K.nav), sget(K.debug), sget(K.ciFilter)]);
+    ciFilter = typeof cf === 'string' ? cf : '';
     if (nv && Array.isArray(nv.items) && Array.isArray(nv.hidden)) navCfg = nv;
     applyNav();
     debug = dbg === true;

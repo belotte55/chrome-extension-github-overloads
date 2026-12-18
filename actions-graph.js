@@ -29,7 +29,7 @@
     .ghrf-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ghrf-sub { font-size: 13px; font-weight: 600; opacity: .9; color: var(--fgColor-default, #e6edf3);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .WorkflowJob[data-ghrf-skipped] { opacity: .45; }
+    .WorkflowJob[data-ghrf-skipped], .WorkflowCard[data-ghrf-skipped] { opacity: .45; }
     .WorkflowJob[data-ghrf-failed] { outline: 2px solid var(--fgColor-danger, #f85149); animation: ghrf-pulse 1.6s ease-in-out infinite; }
     @keyframes ghrf-pulse { 50% { outline-color: transparent; } }
     .ghrf-bar { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 0 2px 2px 0;
@@ -67,6 +67,16 @@
       const parts = raw.slice(7).replace(/\$\{\{[\s\S]*$/, '').split(' / ').map((s) => s.trim()).filter(Boolean);
       const txt = `Matrix: ${(parts.length > 1 ? parts.slice(1) : parts).join(' / ')}`;
       if (raw !== txt) h.textContent = txt;
+    });
+
+    // Matrice jamais lancée (job ignoré par un `if:`) : GitHub la laisse en « Waiting for pending jobs »
+    // même une fois le run terminé → grisée comme un job ignoré.
+    const status = [...document.querySelectorAll('span.color-fg-muted')].find((s) => s.textContent.trim() === 'Status')?.nextElementSibling?.textContent.trim();
+    const runDone = !!status && !/queued|progress|waiting|pending|requested/i.test(status);
+    graph.querySelectorAll('.MatrixComponent-pending').forEach((p) => {
+      p.closest('.WorkflowCard')?.toggleAttribute('data-ghrf-skipped', runDone);
+      const msg = p.querySelector('span');
+      if (runDone && msg && msg.textContent !== 'Ignoré') msg.textContent = 'Ignoré';
     });
 
     const jobs = [];
