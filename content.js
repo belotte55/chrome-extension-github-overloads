@@ -303,6 +303,9 @@
     .cicard.new { outline: 2px solid #d1242f; outline-offset: -1px; }
     .cicard.here { box-shadow: 0 0 0 2px var(--accent); }
     .cihere { margin-left: 6px; font-size: 10px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
+    .cirun.fail { background: color-mix(in srgb, #d1242f 16%, transparent); box-shadow: inset 3px 0 0 #d1242f; }
+    .cirun.fail .cit { color: var(--fgColor-danger, #f85149); }
+    .cifail { flex: none; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #fff; background: #d1242f; border-radius: 4px; padding: 1px 5px; }
     .cinew { margin-left: 6px; font-size: 10px; font-weight: 700; color: #fff; background: #d1242f; border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
     .pjbtn b { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--emph); color: var(--onemph); font-size: 10px; line-height: 16px; text-align: center; padding: 0 3px; }
     .pjmenu {
@@ -972,11 +975,11 @@
       // Ligne DEV/PROD : titre du run (le message du commit, ou le run-name si le workflow en définit un) ; statut = pastille + survol.
       const main = tag ? clean(run.title) || s.label : clean(run.workflowName || run.name);
       const sub = tag ? [branch, sha, run.description?.actorName, run.timing?.text].filter(Boolean).join(' · ') : clean(run.title);
-      return `<a class="cirun" data-id="${esc(run.id)}" href="${esc(run.runUrl)}" title="${esc(`${s.label} · ${when}${run.timing?.text ? ` · ${run.timing.text}` : ''}\n${run.title || ''}`)}">
+      return `<a class="cirun${isRed(run) ? ' fail' : ''}" data-id="${esc(run.id)}" href="${esc(run.runUrl)}" title="${esc(`${s.label} · ${when}${run.timing?.text ? ` · ${run.timing.text}` : ''}\n${run.title || ''}`)}">
         ${tag}<i class="dot${s.live ? ' live' : ''}" style="background:${s.color}"></i>
         <span class="cimain"><span class="cit">${esc(main)}${s.live ? ` · ${esc(s.label)}` : ''}</span>
           <span class="cis">${esc(sub)}</span></span>
-        <span class="when">${esc(ago(run.createdAt?.timestamp))}</span></a>`;
+        ${isRed(run) ? `<span class="cifail">${esc(s.label)}</span>` : ''}<span class="when">${esc(ago(run.createdAt?.timestamp))}</span></a>`;
     };
     // Couleur de la card = pire état : échec (prod, puis dev, puis dernier run), sinon en cours, sinon dernier run.
     const worst = ({ run, dep }) => { const rs = [dep.prod, dep.dev, run].filter(Boolean); return rs.find(isRed) || rs.find((x) => ciState(x).live) || run; };
@@ -984,6 +987,9 @@
     const env = (dep, k, label) => (dep[k] ? line(dep[k], `<b class="env ${k}">${label}</b>`)
       : `<div class="cirun none"><b class="env ${k}">${label}</b><span class="cis">Aucun déploiement récent</span></div>`);
     const isNew = (row) => cardRuns(row).some((x) => isRed(x) && !ciSeen.has(String(x.id)));
+    // Quelle(s) ligne(s) de la card sont en échec non vu : PROD, DEV, et le dernier run s'il est affiché à part.
+    const newFails = ({ run, dep }, dup) => [['PROD', dep.prod], ['DEV', dep.dev], ...(dup ? [] : [[clean(run.workflowName || run.name) || 'CI', run]])]
+      .filter(([, x]) => x && isRed(x) && !ciSeen.has(String(x.id))).map(([k]) => k);
     const kind = (row) => ({ red: cardRuns(row).some(isRed), live: cardRuns(row).some((x) => ciState(x).live), new: isNew(row) });
     const terms = ciQ.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const shown = ci.rows.filter((row) => !terms.length || matchRepo(row.r, terms));
@@ -1002,7 +1008,7 @@
       const dup = run.id === dep.dev?.id || run.id === dep.prod?.id;   // dernier run = déploiement déjà affiché en dessous
       return `
       <div class="cicard${isNew(row) ? ' new' : ''}${isHere ? ' here' : ''}" style="--st:${ciState(worst(row)).color}">
-        <a class="cirepo" href="https://github.com/${esc(r.full)}/actions"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span>${isHere ? '<span class="cihere">ICI</span>' : ''}${isNew(row) ? '<span class="cinew">NOUVEAU</span>' : ''}</a>
+        <a class="cirepo" href="https://github.com/${esc(r.full)}/actions"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span>${isHere ? '<span class="cihere">ICI</span>' : ''}${newFails(row, dup).length ? `<span class="cinew">Nouvel échec : ${newFails(row, dup).join(' + ')}</span>` : ''}</a>
         ${dup ? '' : line(run, '')}
         ${dep.dev || dep.prod ? `<div class="cienv${dup ? ' top' : ''}">${env(dep, 'dev', 'DEV')}${env(dep, 'prod', 'PROD')}</div>` : ''}
       </div>`;
