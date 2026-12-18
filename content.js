@@ -267,7 +267,15 @@
     .pjbtn[hidden], .pjmenu[hidden], .cibtn[hidden] { display: none; }
     .cibtn { background: linear-gradient(135deg, #bf8700, #8250df); padding: 0; }
     .overlay.ciov { padding: 3vh 2vw; }
-    .panel.cipanel { width: min(1400px, 100%); max-width: 100%; max-height: 94vh; min-width: 420px; min-height: 260px; resize: both; }
+    .panel.cipanel { position: relative; width: min(1400px, 100%); max-width: 100%; max-height: 94vh; min-width: 420px; min-height: 260px; }
+    .cigrip { position: absolute; z-index: 3; touch-action: none; }
+    .cigrip.l, .cigrip.r { top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+    .cigrip.l { left: 0; } .cigrip.r { right: 0; }
+    .cigrip.b { left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+    .cigrip.br { right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize;
+      background: linear-gradient(135deg, transparent 55%, var(--muted) 55% 62%, transparent 62% 72%, var(--muted) 72% 79%, transparent 79%); opacity: .7; }
+    .cigrip.l:hover, .cigrip.r:hover, .cigrip.b:hover, .cigrip.on { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+    .cigrip.br:hover { opacity: 1; }
     .ciq { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; padding: 4px 0; }
     .ciq::placeholder { color: var(--muted); }
     .cichips { flex: none; display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); overflow-x: auto; }
@@ -413,6 +421,10 @@
       </div>
       <div class="overlay ciov" hidden>
         <div class="panel cipanel" role="dialog" aria-label="Dernières CI">
+          <div class="cigrip l" data-g="l" title="Glisser pour redimensionner · double-clic : taille par défaut"></div>
+          <div class="cigrip r" data-g="r" title="Glisser pour redimensionner · double-clic : taille par défaut"></div>
+          <div class="cigrip b" data-g="b" title="Glisser pour redimensionner · double-clic : taille par défaut"></div>
+          <div class="cigrip br" data-g="rb" title="Glisser pour redimensionner · double-clic : taille par défaut"></div>
           <div class="head">${ICON_CI}<input class="ciq" type="text" placeholder="Filtrer les CI par repo…  (/ pour revenir ici)" spellcheck="false" autocomplete="off" aria-label="Filtrer les CI par repo">
             <button class="iconbtn ciseen" title="Tout marquer comme vu">✓</button>
             <button class="iconbtn cirefresh" title="Rafraîchir">${ICON_REFRESH}</button>
@@ -949,7 +961,7 @@
             }
           }
           rows.push({ r, run: runs[0], dep });
-        } catch { errors++; }
+        } catch (e) { if (!/HTTP 406/.test(e.message)) errors++; }   // 406 : repo sans workflow (page Actions vide, pas de JSON)
         ci.progress[0]++;
         if (!ciOv.hidden) ciStatus.textContent = `Mise à jour… ${ci.progress[0]} / ${ci.progress[1]} repos`;
       }
@@ -1028,13 +1040,43 @@
   ciBtn.addEventListener('click', toggleCi);
   ciRefresh.addEventListener('click', () => loadCi(true));
   ciSeenBtn.addEventListener('click', () => markSeen(unseenReds()));
-  // Taille choisie par la poignée de redimensionnement (CSS resize, qui écrit style.width/height) : mémorisée.
-  let ciSizeTimer = 0;
-  new ResizeObserver(() => {
-    if (ciOv.hidden || !ciPanel.style.width) return;
-    clearTimeout(ciSizeTimer);
-    ciSizeTimer = setTimeout(() => sset(K.ciSize, { w: ciPanel.style.width, h: ciPanel.style.height }), 300);
-  }).observe(ciPanel);
+  // Poignées de redimensionnement (bords gauche/droit, bas, coin) ; taille mémorisée, double-clic = taille par défaut.
+  // Le panneau est centré horizontalement : la largeur change de 2×dx pour que le bord suive la souris.
+  let grip = null;
+  ciPanel.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('.cigrip');
+    if (!g || e.button !== 0) return;
+    e.preventDefault();
+    const r = ciPanel.getBoundingClientRect();
+    grip = { g, mode: g.dataset.g, x: e.clientX, y: e.clientY, w: r.width, h: r.height, top: r.top };
+    g.classList.add('on');
+    g.setPointerCapture(e.pointerId);
+  });
+  ciPanel.addEventListener('pointermove', (e) => {
+    if (!grip) return;
+    const dx = e.clientX - grip.x, dy = e.clientY - grip.y;
+    if (/[lr]/.test(grip.mode)) {
+      const w = grip.w + (grip.mode.includes('l') ? -2 * dx : 2 * dx);
+      ciPanel.style.width = `${Math.round(Math.min(Math.max(w, 420), window.innerWidth - 16))}px`;
+    }
+    if (grip.mode.includes('b')) {
+      const h = grip.h + dy;
+      ciPanel.style.height = `${Math.round(Math.min(Math.max(h, 260), window.innerHeight * 0.94))}px`;
+    }
+  });
+  const endGrip = () => {
+    if (!grip) return;
+    grip.g.classList.remove('on');
+    grip = null;
+    sset(K.ciSize, { w: ciPanel.style.width, h: ciPanel.style.height });
+  };
+  ciPanel.addEventListener('pointerup', endGrip);
+  ciPanel.addEventListener('pointercancel', endGrip);
+  ciPanel.addEventListener('dblclick', (e) => {
+    if (!e.target.closest('.cigrip')) return;
+    ciPanel.style.width = ciPanel.style.height = '';
+    sset(K.ciSize, null);
+  });
   ciQ.addEventListener('input', () => { renderCi(); ciList.scrollTop = 0; });
   ciChips.addEventListener('click', (e) => {
     const c = e.target.closest('.chip');
