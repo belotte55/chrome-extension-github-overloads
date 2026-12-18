@@ -266,9 +266,13 @@
     .pjbtn:hover, .cibtn:hover { transform: scale(1.08); }
     .pjbtn[hidden], .pjmenu[hidden], .cibtn[hidden] { display: none; }
     .cibtn { background: linear-gradient(135deg, #bf8700, #8250df); padding: 0; }
-    .cihead { font-weight: 600; color: var(--fg); flex: 1; }
-    .cipanel { width: min(1180px, 100%); max-height: 84vh; }
-    .cigrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; padding: 6px; }
+    .overlay.ciov { padding: 3vh 2vw; }
+    .panel.cipanel { width: min(1800px, 100%); max-height: 94vh; }
+    .ciq { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; padding: 4px 0; }
+    .ciq::placeholder { color: var(--muted); }
+    .cichips { flex: none; display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+    .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+    .cigrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; padding: 8px; }
     .cicard { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-left: 4px solid var(--st);
       border-radius: 10px; background: color-mix(in srgb, var(--st) 7%, transparent); }
     .cirepo { display: block; padding: 2px 6px 4px; color: var(--fg); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -403,7 +407,7 @@
       </div>
       <div class="overlay ciov" hidden>
         <div class="panel cipanel" role="dialog" aria-label="Dernières CI">
-          <div class="head">${ICON_CI}<span class="cihead">CI et déploiements des repos de mes organisations</span>
+          <div class="head">${ICON_CI}<input class="ciq" type="text" placeholder="Filtrer les CI par repo…  (/ pour revenir ici)" spellcheck="false" autocomplete="off" aria-label="Filtrer les CI par repo">
             <button class="iconbtn ciseen" title="Tout marquer comme vu">✓</button>
             <button class="iconbtn cirefresh" title="Rafraîchir">${ICON_REFRESH}</button>
             <button class="iconbtn cigear" title="Réglages : filtrer les repos">${ICON_GEAR}</button>
@@ -413,8 +417,9 @@
             <input class="ciflt" type="text" spellcheck="false" autocomplete="off" placeholder="ex. back-*, gcf-*, !*-old">
             <div class="pjstatus">Comparé au nom du repo (ou à <code>orga/repo</code> si le motif contient un /). Vide = tous. Entrée pour appliquer.</div>
           </div>
+          <div class="cichips"></div>
           <div class="list cilist"></div>
-          <div class="foot"><span class="cistatus"></span><span class="hints"><kbd>Échap</kbd></span></div>
+          <div class="foot"><span class="cistatus"></span><span class="hints"><kbd>/</kbd> filtrer · <kbd>Tab</kbd> puce · <kbd>Échap</kbd></span></div>
         </div>
       </div>
     </div>`;
@@ -424,7 +429,7 @@
     listEl = $('.list'), chipsEl = $('.chips'), statusEl = $('.status'), refreshBtn = $('.refresh'),
     gearBtn = $('.gear'), settingsEl = $('.settings'), pjBtn = $('.pjbtn'), pjMenu = $('.pjmenu'),
     ciBtn = $('.cibtn'), ciOv = $('.ciov'), ciPanel = $('.cipanel'), ciList = $('.cilist'), ciStatus = $('.cistatus'), ciRefresh = $('.cirefresh'),
-    ciGear = $('.cigear'), ciSettings = $('.cisettings'), ciFlt = $('.ciflt'), ciSeenBtn = $('.ciseen');
+    ciGear = $('.cigear'), ciSettings = $('.cisettings'), ciFlt = $('.ciflt'), ciSeenBtn = $('.ciseen'), ciQ = $('.ciq'), ciChips = $('.cichips');
 
   const isOpen = () => !overlay.hidden;
 
@@ -838,6 +843,7 @@
   const CI_MAX = 50, CI_TTL = 2 * 60 * 1000;
   let ci = { ts: 0, rows: [], errors: 0, loading: false };
   let ciFilter = '';
+  let ciView = 'all';   // puce sélectionnée : all | red | live | new
   let ciSeen = new Set();   // ids des runs en échec déjà regardés (page du run ouverte, ou « tout marquer comme vu »)
   const CI_CHECK = 60 * 60 * 1000;   // vérification de fond (alarme du service worker toutes les heures)
   const isRed = (run) => /FAILURE|TIMED_OUT/.test(run?.state?.conclusion || '');
@@ -920,6 +926,7 @@
       .sort((a, b) => (b.updated || '').localeCompare(a.updated || '')).slice(0, CI_MAX);
     const rows = [];
     let errors = 0, next = 0;
+    ci.progress = [0, repos.length];
     const worker = async () => {
       while (next < repos.length) {
         const r = repos[next++];
@@ -936,6 +943,8 @@
           }
           rows.push({ r, run: runs[0], dep });
         } catch { errors++; }
+        ci.progress[0]++;
+        if (!ciOv.hidden) ciStatus.textContent = `Mise à jour… ${ci.progress[0]} / ${ci.progress[1]} repos`;
       }
     };
     await Promise.all(Array.from({ length: 6 }, worker));
@@ -961,13 +970,24 @@
     };
     const env = (dep, k, label) => (dep[k] ? line(dep[k], `<b class="env ${k}">${label}</b>`)
       : `<div class="cirun none"><b class="env ${k}">${label}</b><span class="cis">Aucun déploiement récent</span></div>`);
-    ciList.innerHTML = ci.rows.length ? `<div class="cigrid">${ci.rows.map(({ r, run, dep }) => `
+    const isNew = (row) => cardRuns(row).some((x) => isRed(x) && !ciSeen.has(String(x.id)));
+    const kind = (row) => ({ red: cardRuns(row).some(isRed), live: cardRuns(row).some((x) => ciState(x).live), new: isNew(row) });
+    const terms = ciQ.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = ci.rows.filter((row) => !terms.length || matchRepo(row.r, terms));
+    const n = { all: shown.length, red: 0, live: 0, new: 0 };
+    shown.forEach((row) => { const k = kind(row); ['red', 'live', 'new'].forEach((x) => { if (k[x]) n[x]++; }); });
+    ciChips.innerHTML = [['all', 'Tous', ''], ['new', 'Non vus', '#d1242f'], ['red', 'En échec', '#cf222e'], ['live', 'En cours', '#bf8700']]
+      .map(([id, label, c]) => `<button class="chip${ciView === id ? ' on' : ''}" data-v="${id}">${c ? `<i style="background:${c}"></i>` : ''}${label}<b>${n[id]}</b></button>`).join('');
+    // Échecs non vus d'abord, puis échecs, puis le reste ; activité la plus récente en premier dans chaque groupe.
+    const rank = (row) => { const k = kind(row); return k.new ? 0 : k.red ? 1 : 2; };
+    const list = shown.filter((row) => ciView === 'all' || kind(row)[ciView]).sort((a, b) => rank(a) - rank(b));
+    ciList.innerHTML = list.length ? `<div class="cigrid">${list.map(({ r, run, dep }) => `
       <div class="cicard${cardRuns({ run, dep }).some((x) => isRed(x) && !ciSeen.has(String(x.id))) ? ' new' : ''}" style="--st:${ciState(run).color}">
         <a class="cirepo" href="https://github.com/${esc(r.full)}/actions"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span>${cardRuns({ run, dep }).some((x) => isRed(x) && !ciSeen.has(String(x.id))) ? '<span class="cinew">NOUVEAU</span>' : ''}</a>
         ${line(run, '')}
         ${dep.dev || dep.prod ? `<div class="cienv">${env(dep, 'dev', 'DEV')}${env(dep, 'prod', 'PROD')}</div>` : ''}
-      </div>`).join('')}</div>` : `<div class="empty">${ci.loading ? 'Chargement des CI…' : `Aucune CI trouvée dans les repos de vos organisations${ciFilter ? ` (filtre : ${esc(ciFilter)})` : ''}.`}</div>`;
-    ciStatus.textContent = ci.loading ? 'Mise à jour…'
+      </div>`).join('')}</div>` : `<div class="empty">${ci.rows.length ? 'Aucune card ne correspond à ce filtre.' : ci.loading ? 'Chargement des CI…' : `Aucune CI trouvée dans les repos de vos organisations${ciFilter ? ` (filtre : ${esc(ciFilter)})` : ''}.`}</div>`;
+    ciStatus.textContent = ci.loading ? `Mise à jour… ${ci.progress?.[0] || 0} / ${ci.progress?.[1] || '?'} repos`
       : `${ci.rows.length} repo(s) avec CI sur ${ci.checked || 0} interrogé(s)${ciFilter ? ' · filtré' : ''}${ci.errors ? ` · ⚠ ${ci.errors} erreur(s)` : ''}${ci.ts ? ` · maj ${ago(new Date(ci.ts).toISOString())}` : ''}`;
   }
 
@@ -976,12 +996,20 @@
     close();
     ciOv.hidden = false;
     loadCi(false);
-    requestAnimationFrame(() => ciPanel.focus());
+    requestAnimationFrame(() => ciQ.focus());
   }
   ciPanel.tabIndex = -1;
   ciBtn.addEventListener('click', toggleCi);
   ciRefresh.addEventListener('click', () => loadCi(true));
   ciSeenBtn.addEventListener('click', () => markSeen(unseenReds()));
+  ciQ.addEventListener('input', () => { renderCi(); ciList.scrollTop = 0; });
+  ciChips.addEventListener('click', (e) => {
+    const c = e.target.closest('.chip');
+    if (!c) return;
+    ciView = c.dataset.v;
+    renderCi();
+    ciQ.focus();
+  });
   // Vérification de fond : déclenchée par l'alarme horaire du service worker (un seul onglet GitHub), ou au chargement si le cache a plus d'1 h.
   const ciBackground = () => { if (getLogin() && !ci.loading && Date.now() - ci.ts >= CI_CHECK - 5 * 60 * 1000) loadCi(true); };
   // Autres onglets : même cache, mêmes runs vus.
@@ -1010,7 +1038,18 @@
   ciFlt.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applyCiFilter(); } });
   ciOv.addEventListener('mousedown', (e) => { if (e.target === ciOv) ciOv.hidden = true; });
   ['keydown', 'keyup', 'keypress'].forEach((t) => ciPanel.addEventListener(t, (e) => e.stopPropagation()));
-  ciPanel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); ciOv.hidden = true; } });
+  ciPanel.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (ciQ.value && e.target === ciQ) { ciQ.value = ''; renderCi(); } else ciOv.hidden = true;
+    } else if (e.key === '/' && e.target !== ciQ && e.target !== ciFlt) { e.preventDefault(); ciQ.focus(); ciQ.select(); }
+    else if (e.key === 'Tab' && e.target === ciQ) {   // Tab : puce suivante, comme dans le menu des repos
+      e.preventDefault();
+      const ids = ['all', 'new', 'red', 'live'];
+      ciView = ids[(ids.indexOf(ciView) + (e.shiftKey ? -1 : 1) + ids.length) % ids.length];
+      renderCi();
+    }
+  });
   ciList.addEventListener('click', (e) => {
     const a = e.target.closest('a[href]');
     if (a?.dataset.id) markSeen([a.dataset.id]);
