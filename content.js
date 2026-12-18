@@ -288,6 +288,7 @@
     .cis { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .cirun .when { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
     .cienv { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border); }
+    .cienv.top { margin-top: 0; padding-top: 0; border-top: 0; }
     .env { flex: none; width: 40px; text-align: center; font-size: 10px; letter-spacing: .04em; border-radius: 4px; padding: 1px 0; color: #fff; }
     .env.dev { background: #0969da; }
     .env.prod { background: #cf222e; }
@@ -300,6 +301,8 @@
     .cibtn.alert { animation: ghrf-alert 1.6s ease-in-out infinite; }
     @keyframes ghrf-alert { 50% { box-shadow: 0 0 0 6px rgba(209,36,47,.35); } }
     .cicard.new { outline: 2px solid #d1242f; outline-offset: -1px; }
+    .cicard.here { box-shadow: 0 0 0 2px var(--accent); }
+    .cihere { margin-left: 6px; font-size: 10px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
     .cinew { margin-left: 6px; font-size: 10px; font-weight: 700; color: #fff; background: #d1242f; border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
     .pjbtn b { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--emph); color: var(--onemph); font-size: 10px; line-height: 16px; text-align: center; padding: 0 3px; }
     .pjmenu {
@@ -851,7 +854,8 @@
   const unseenReds = () => [...new Set(ci.rows.flatMap(cardRuns).filter((x) => isRed(x) && !ciSeen.has(String(x.id))).map((x) => String(x.id)))];
   // Seuls les champs affichés sont gardés en cache local (partagé entre onglets).
   const slim = (x) => x && ({ id: x.id, runUrl: x.runUrl, name: x.name, workflowName: x.workflowName, title: x.title, state: x.state,
-    createdAt: { timestamp: x.createdAt?.timestamp }, branch: { name: x.branch?.name }, description: { actorName: x.description?.actorName } });
+    createdAt: { timestamp: x.createdAt?.timestamp }, branch: { name: x.branch?.name }, timing: { text: x.timing?.text },
+    description: { actorName: x.description?.actorName, primaryText: x.description?.primaryText, linkText: x.description?.linkText } });
   function updateCiAlert() {
     const n = unseenReds().length;
     ciBtn.classList.toggle('alert', n > 0);
@@ -958,16 +962,25 @@
   function renderCi() {
     if (ciOv.hidden) return;
     ciRefresh.classList.toggle('spin', ci.loading);
+    // Emojis / symboles de tête retirés (« 🚀 Deployment », « 🔍 Check »…) : la pastille porte déjà l'info.
+    const clean = (s) => String(s || '').replace(/^[^\p{L}\p{N}#[(]+/u, '').trim();
     const line = (run, tag) => {
       const s = ciState(run);
       const branch = String(run.branch?.name || '').replace(/^refs\/heads\//, '');
-      const sub = [branch, run.description?.actorName].filter(Boolean).join(' · ');
-      return `<a class="cirun" data-id="${esc(run.id)}" href="${esc(run.runUrl)}" title="${esc(`${s.label} — ${run.title || ''}`)}">
+      const sha = run.description?.primaryText === 'Commit' ? run.description.linkText : '';
+      const when = new Date(run.createdAt?.timestamp || 0).toLocaleString('fr');
+      // Ligne DEV/PROD : titre du run (le message du commit, ou le run-name si le workflow en définit un) ; statut = pastille + survol.
+      const main = tag ? clean(run.title) || s.label : clean(run.workflowName || run.name);
+      const sub = tag ? [branch, sha, run.description?.actorName, run.timing?.text].filter(Boolean).join(' · ') : clean(run.title);
+      return `<a class="cirun" data-id="${esc(run.id)}" href="${esc(run.runUrl)}" title="${esc(`${s.label} · ${when}${run.timing?.text ? ` · ${run.timing.text}` : ''}\n${run.title || ''}`)}">
         ${tag}<i class="dot${s.live ? ' live' : ''}" style="background:${s.color}"></i>
-        <span class="cimain"><span class="cit">${esc(tag ? s.label : run.workflowName || run.name)}${!tag && s.live ? ` · ${esc(s.label)}` : ''}</span>
-          <span class="cis">${esc(tag ? sub : run.title)}</span></span>
+        <span class="cimain"><span class="cit">${esc(main)}${s.live ? ` · ${esc(s.label)}` : ''}</span>
+          <span class="cis">${esc(sub)}</span></span>
         <span class="when">${esc(ago(run.createdAt?.timestamp))}</span></a>`;
     };
+    // Couleur de la card = pire état : échec (prod, puis dev, puis dernier run), sinon en cours, sinon dernier run.
+    const worst = ({ run, dep }) => { const rs = [dep.prod, dep.dev, run].filter(Boolean); return rs.find(isRed) || rs.find((x) => ciState(x).live) || run; };
+    const here = currentRepo().toLowerCase();
     const env = (dep, k, label) => (dep[k] ? line(dep[k], `<b class="env ${k}">${label}</b>`)
       : `<div class="cirun none"><b class="env ${k}">${label}</b><span class="cis">Aucun déploiement récent</span></div>`);
     const isNew = (row) => cardRuns(row).some((x) => isRed(x) && !ciSeen.has(String(x.id)));
@@ -980,13 +993,20 @@
       .map(([id, label, c]) => `<button class="chip${ciView === id ? ' on' : ''}" data-v="${id}">${c ? `<i style="background:${c}"></i>` : ''}${label}<b>${n[id]}</b></button>`).join('');
     // Échecs non vus d'abord, puis échecs, puis le reste ; activité la plus récente en premier dans chaque groupe.
     const rank = (row) => { const k = kind(row); return k.new ? 0 : k.red ? 1 : 2; };
-    const list = shown.filter((row) => ciView === 'all' || kind(row)[ciView]).sort((a, b) => rank(a) - rank(b));
-    ciList.innerHTML = list.length ? `<div class="cigrid">${list.map(({ r, run, dep }) => `
-      <div class="cicard${cardRuns({ run, dep }).some((x) => isRed(x) && !ciSeen.has(String(x.id))) ? ' new' : ''}" style="--st:${ciState(run).color}">
-        <a class="cirepo" href="https://github.com/${esc(r.full)}/actions"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span>${cardRuns({ run, dep }).some((x) => isRed(x) && !ciSeen.has(String(x.id))) ? '<span class="cinew">NOUVEAU</span>' : ''}</a>
-        ${line(run, '')}
-        ${dep.dev || dep.prod ? `<div class="cienv">${env(dep, 'dev', 'DEV')}${env(dep, 'prod', 'PROD')}</div>` : ''}
-      </div>`).join('')}</div>` : `<div class="empty">${ci.rows.length ? 'Aucune card ne correspond à ce filtre.' : ci.loading ? 'Chargement des CI…' : `Aucune CI trouvée dans les repos de vos organisations${ciFilter ? ` (filtre : ${esc(ciFilter)})` : ''}.`}</div>`;
+    // Repo de la page courante en tête, puis échecs non vus, échecs, le reste.
+    const list = shown.filter((row) => ciView === 'all' || kind(row)[ciView])
+      .sort((a, b) => ((b.r.key === here) - (a.r.key === here)) || (rank(a) - rank(b)));
+    ciList.innerHTML = list.length ? `<div class="cigrid">${list.map((row) => {
+      const { r, run, dep } = row;
+      const isHere = r.key === here;
+      const dup = run.id === dep.dev?.id || run.id === dep.prod?.id;   // dernier run = déploiement déjà affiché en dessous
+      return `
+      <div class="cicard${isNew(row) ? ' new' : ''}${isHere ? ' here' : ''}" style="--st:${ciState(worst(row)).color}">
+        <a class="cirepo" href="https://github.com/${esc(r.full)}/actions"><span class="owner">${esc(r.owner)}/</span><span class="name">${esc(r.name)}</span>${isHere ? '<span class="cihere">ICI</span>' : ''}${isNew(row) ? '<span class="cinew">NOUVEAU</span>' : ''}</a>
+        ${dup ? '' : line(run, '')}
+        ${dep.dev || dep.prod ? `<div class="cienv${dup ? ' top' : ''}">${env(dep, 'dev', 'DEV')}${env(dep, 'prod', 'PROD')}</div>` : ''}
+      </div>`;
+    }).join('')}</div>` : `<div class="empty">${ci.rows.length ? 'Aucune card ne correspond à ce filtre.' : ci.loading ? 'Chargement des CI…' : `Aucune CI trouvée dans les repos de vos organisations${ciFilter ? ` (filtre : ${esc(ciFilter)})` : ''}.`}</div>`;
     ciStatus.textContent = ci.loading ? `Mise à jour… ${ci.progress?.[0] || 0} / ${ci.progress?.[1] || '?'} repos`
       : `${ci.rows.length} repo(s) avec CI sur ${ci.checked || 0} interrogé(s)${ciFilter ? ' · filtré' : ''}${ci.errors ? ` · ⚠ ${ci.errors} erreur(s)` : ''}${ci.ts ? ` · maj ${ago(new Date(ci.ts).toISOString())}` : ''}`;
   }
